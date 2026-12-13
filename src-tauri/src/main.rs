@@ -53,6 +53,8 @@ struct AppState {
     pins: Mutex<HashMap<String, serde_json::Value>>,
     /// Newest (character, level) seen in the game's log.
     level: Mutex<Option<(String, u32)>>,
+    /// The character whose level was last searched for in the log (also when none was found: no rescans).
+    level_scanned: Mutex<Option<String>>,
     pin_seq: std::sync::atomic::AtomicU32,
     filter_status: Mutex<Option<FilterStatus>>,
 }
@@ -152,7 +154,6 @@ fn whisper_sound() {
     }
 }
 
-/// A buy whisper arrived: put the overlay where it was left (or top centre) and hand it the whisper.
 /// Shows an overlay window (whisper, leveling) where it was last moved to, else top centre of the main screen,
 /// without taking focus from the game.
 fn show_overlay(
@@ -189,7 +190,9 @@ fn on_whisper(app: &AppHandle, wh: whisper::Whisper) {
 /// A level-up in the game's log: remember it and, if on, pop the leveling helper up for a few seconds.
 fn on_level(app: &AppHandle, lv: (String, u32)) {
     let s = settings(app);
-    if !s.level_char.is_empty() && s.level_char != lv.0 {
+    if s.level_char.is_empty() {
+        follow(app, &lv.0); // the first character seen levelling; the Leveling page can change it
+    } else if s.level_char != lv.0 {
         return; // a party member
     }
     *app.state::<AppState>().level.lock().unwrap() = Some(lv);
@@ -202,6 +205,12 @@ fn on_level(app: &AppHandle, lv: (String, u32)) {
             let _ = w.emit_to("level", "level-show", (!open).then_some(true));
         }
     }
+}
+
+/// Remember which character the leveling helper follows (party members level up in the same log).
+fn follow(app: &AppHandle, name: &str) {
+    app.state::<AppState>().settings.lock().unwrap().level_char = name.to_string();
+    persist(app);
 }
 
 #[derive(Serialize)]
@@ -226,14 +235,26 @@ async fn leveling(app: AppHandle) -> LevelInfo {
         .unwrap_or_default();
     let who = settings(&app).level_char;
     let mut level = app.state::<AppState>().level.lock().unwrap().clone();
-    if level.as_ref().is_none_or(|l| !who.is_empty() && l.0 != who) {
+    let scanned = app
+        .state::<AppState>()
+        .level_scanned
+        .lock()
+        .unwrap()
+        .clone();
+    let stale = level.as_ref().is_none_or(|l| !who.is_empty() && l.0 != who);
+    if stale && scanned.as_deref() != Some(who.as_str()) {
+        let w = who.clone();
         level = tauri::async_runtime::spawn_blocking(move || {
-            whisper::log_path().and_then(|p| leveling::last_level(&p, &who))
+            whisper::log_path().and_then(|p| leveling::last_level(&p, &w))
         })
         .await
         .ok()
         .flatten();
+        *app.state::<AppState>().level_scanned.lock().unwrap() = Some(who.clone());
         *app.state::<AppState>().level.lock().unwrap() = level.clone();
+        if let (true, Some(l)) = (who.is_empty(), &level) {
+            follow(&app, &l.0);
+        }
     }
     let d = dir.clone();
     let guides = tauri::async_runtime::spawn_blocking(move || leveling::guides(&d, &names))
@@ -1138,6 +1159,7 @@ fn main() {
                 popup_shown_at: Mutex::new(None),
                 pins: Mutex::new(HashMap::new()),
                 level: Mutex::new(None),
+                level_scanned: Mutex::new(None),
                 pin_seq: std::sync::atomic::AtomicU32::new(1),
                 filter_status: Mutex::new(None),
             });

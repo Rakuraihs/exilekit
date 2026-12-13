@@ -168,18 +168,21 @@ pub fn level_up(line: &str) -> Option<(String, u32)> {
     Some((c[1].to_string(), c[3].parse().ok()?))
 }
 
-/// The newest level-up in the log (of `who`, or of anyone when empty), read backwards from its end (the log grows to
-/// 100+ MB). Party members' level-ups are in the log too, hence `who`.
-pub fn last_level(path: &Path, who: &str) -> Option<(String, u32)> {
+/// Level-ups in the log, newest first, read backwards in 1 MB chunks (the log grows to 100+ MB, so it is never
+/// loaded whole); `f` returns true to stop.
+fn scan_back(path: &Path, mut f: impl FnMut((String, u32)) -> bool) {
     const CHUNK: u64 = 1 << 20;
-    let mut f = std::fs::File::open(path).ok()?;
-    let mut end = f.metadata().ok()?.len();
+    let Ok(mut file) = std::fs::File::open(path) else {
+        return;
+    };
+    let mut end = file.metadata().map_or(0, |m| m.len());
     let mut tail: Vec<u8> = Vec::new();
     while end > 0 {
         let start = end.saturating_sub(CHUNK);
         let mut buf = vec![0; (end - start) as usize];
-        f.seek(SeekFrom::Start(start)).ok()?;
-        f.read_exact(&mut buf).ok()?;
+        if file.seek(SeekFrom::Start(start)).is_err() || file.read_exact(&mut buf).is_err() {
+            return;
+        }
         buf.extend_from_slice(&tail);
         // The first line of a chunk may be cut: keep it for the next (earlier) chunk.
         let cut = if start > 0 {
@@ -189,35 +192,42 @@ pub fn last_level(path: &Path, who: &str) -> Option<(String, u32)> {
         } else {
             0
         };
-        if let Some(l) = String::from_utf8_lossy(&buf[cut..])
+        for l in String::from_utf8_lossy(&buf[cut..])
             .lines()
             .rev()
             .filter_map(level_up)
-            .find(|l| who.is_empty() || l.0 == who)
         {
-            return Some(l);
+            if f(l) {
+                return;
+            }
         }
         tail = buf[..cut].to_vec();
         end = start;
     }
-    None
 }
 
-/// Every character with a level-up in the log, newest first, with its last level.
+/// The newest level-up of `who` (or of anyone when empty). Party members' level-ups are in the log too.
+pub fn last_level(path: &Path, who: &str) -> Option<(String, u32)> {
+    let mut found = None;
+    scan_back(path, |l| {
+        let hit = who.is_empty() || l.0 == who;
+        if hit {
+            found = Some(l);
+        }
+        hit
+    });
+    found
+}
+
+/// Up to 12 characters with level-ups in the log, newest first, with their last level.
 pub fn characters(path: &Path) -> Vec<(String, u32)> {
-    let Ok(t) = std::fs::read(path) else {
-        return vec![];
-    };
     let mut seen: Vec<(String, u32)> = vec![];
-    for l in String::from_utf8_lossy(&t)
-        .lines()
-        .rev()
-        .filter_map(level_up)
-    {
+    scan_back(path, |l| {
         if !seen.iter().any(|s| s.0 == l.0) {
             seen.push(l);
         }
-    }
+        seen.len() >= 12
+    });
     seen
 }
 

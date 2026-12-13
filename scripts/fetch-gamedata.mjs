@@ -12,7 +12,9 @@ const json = async (u) => { const r = await fetch(u); if (!r.ok) throw new Error
 await mkdir(out, { recursive: true });
 const old = await json(OURS).catch(() => null);
 try {
-  const version = (await (await fetch(`${SRC}/version.txt`)).text()).trim();
+  const vr = await fetch(`${SRC}/version.txt`);
+  if (!vr.ok) throw new Error(`version.txt: HTTP ${vr.status}`);
+  const version = (await vr.text()).trim();
   if (old?.version === version) {
     await writeFile(`${out}/gems.json`, JSON.stringify(old));
     console.log(`gems.json: unchanged (${version})`);

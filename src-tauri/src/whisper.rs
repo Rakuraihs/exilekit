@@ -80,9 +80,8 @@ pub fn log_path() -> Option<PathBuf> {
         .filter(|p| p.is_file())
 }
 
-/// Follow the log from its current end and call `on` for each new buy whisper, while `enabled()` is true.
-/// Survives the file being missing, recreated or truncated. Never returns.
-/// Follows the game's log from its end and hands each new line to `on` (whispers, level-ups).
+/// Follow the log from its current end and hand each new line to `on` (whispers, level-ups), while `enabled()`
+/// is true. Survives the file being missing, recreated or truncated. Never returns.
 pub fn watch(on: impl Fn(&str), enabled: impl Fn() -> bool) {
     let mut cur: Option<(PathBuf, std::fs::File, u64)> = None;
     let mut partial = String::new();

@@ -231,17 +231,14 @@ impl Econ {
         if let Some(g) = self.state.read().unwrap().gems.clone() {
             return g;
         }
-        let got = self.get_json::<Gems>("gems.json").await;
-        let ok = got.is_ok();
+        // ponytail: a failed fetch is kept for the session (no retry per call); next start tries again.
+        let got = self.get_json::<Gems>("gems.json").await.ok();
         let g = Arc::new(
-            got.ok()
-                .or_else(|| self.cached("gems.json"))
+            got.or_else(|| self.cached("gems.json"))
                 .unwrap_or_default()
                 .names,
         );
-        if ok {
-            self.state.write().unwrap().gems = Some(g.clone());
-        }
+        self.state.write().unwrap().gems = Some(g.clone());
         g
     }
 
