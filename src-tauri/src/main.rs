@@ -188,11 +188,18 @@ fn on_whisper(app: &AppHandle, wh: whisper::Whisper) {
 
 /// A level-up in the game's log: remember it and, if on, pop the leveling helper up for a few seconds.
 fn on_level(app: &AppHandle, lv: (String, u32)) {
-    *app.state::<AppState>().level.lock().unwrap() = Some(lv);
     let s = settings(app);
+    if !s.level_char.is_empty() && s.level_char != lv.0 {
+        return; // a party member
+    }
+    *app.state::<AppState>().level.lock().unwrap() = Some(lv);
     if s.level_overlay {
+        let open = app
+            .get_webview_window("level")
+            .is_some_and(|w| w.is_visible().unwrap_or(false));
         if let Some(w) = show_overlay(app, "level", s.level_pos, 240) {
-            let _ = w.emit_to("level", "level-show", true);
+            // Already open (e.g. by the hotkey): refresh only; else show it for a few seconds.
+            let _ = w.emit_to("level", "level-show", (!open).then_some(true));
         }
     }
 }
@@ -217,10 +224,11 @@ async fn leveling(app: AppHandle) -> LevelInfo {
                 .join("BuildPlanner")
         })
         .unwrap_or_default();
+    let who = settings(&app).level_char;
     let mut level = app.state::<AppState>().level.lock().unwrap().clone();
-    if level.is_none() {
-        level = tauri::async_runtime::spawn_blocking(|| {
-            whisper::log_path().and_then(|p| leveling::last_level(&p))
+    if level.as_ref().is_none_or(|l| !who.is_empty() && l.0 != who) {
+        level = tauri::async_runtime::spawn_blocking(move || {
+            whisper::log_path().and_then(|p| leveling::last_level(&p, &who))
         })
         .await
         .ok()
@@ -236,6 +244,18 @@ async fn leveling(app: AppHandle) -> LevelInfo {
         guides,
         dir: dir.display().to_string(),
     }
+}
+
+/// Characters with level-ups in the game's log, newest first (to pick which one is you).
+#[tauri::command]
+async fn level_chars() -> Vec<(String, u32)> {
+    tauri::async_runtime::spawn_blocking(|| {
+        whisper::log_path()
+            .map(|p| leveling::characters(&p))
+            .unwrap_or_default()
+    })
+    .await
+    .unwrap_or_default()
 }
 
 #[tauri::command]
@@ -1263,8 +1283,8 @@ fn main() {
                     move |line| {
                         if let Some(lv) = leveling::level_up(line) {
                             on_level(&h6, lv);
-                        } else if settings(&h6).whisper_alerts {
-                            if let Some(w) = whisper::parse(line) {
+                        } else if let Some(w) = whisper::parse(line) {
+                            if settings(&h6).whisper_alerts {
                                 on_whisper(&h6, w);
                             }
                         }
@@ -1330,6 +1350,7 @@ fn main() {
             hide_whisper,
             whisper_log,
             leveling,
+            level_chars,
             hide_level,
             autostart,
             set_autostart,

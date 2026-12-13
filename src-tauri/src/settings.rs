@@ -97,6 +97,8 @@ pub struct Settings {
     /// Leveling helper: pop up on level-up; the guide (its link) to follow, "" = the newest build file's guide.
     pub level_overlay: bool,
     pub level_guide: String,
+    /// The character to follow (party members level up in the same log); "" = whoever levelled last.
+    pub level_char: String,
     pub level_pos: Option<(i32, i32)>,
 }
 
@@ -415,6 +417,7 @@ impl Default for Settings {
             whisper_pos: None,
             level_overlay: true,
             level_guide: String::new(),
+            level_char: String::new(),
             level_pos: None,
         }
     }

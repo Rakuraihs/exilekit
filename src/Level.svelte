@@ -12,10 +12,11 @@
   const at = $derived(guide ? stageAt(guide, lvl) : { cur: null, next: null });
   const soon = $derived(at.cur && at.next && lvl >= at.next.from - 5 ? stageDiff(at.cur, at.next) : null);
 
-  async function load(auto: boolean) {
+  // true: a level-up opened it (hide after 15 s); false: the hotkey did (stays); null: already open, just refresh.
+  async function load(auto: boolean | null) {
     info = await api.leveling();
-    clearTimeout(timer);
-    if (auto) timer = setTimeout(close, 15_000); // a level-up pops it up briefly; the hotkey keeps it open
+    if (auto !== null) clearTimeout(timer);
+    if (auto) timer = setTimeout(close, 15_000);
   }
   function close() { clearTimeout(timer); api.hideLevel(); }
 
@@ -35,7 +36,7 @@
   $effect(() => {
     api.settings().then((s) => (app.settings = s));
     load(false);
-    const offs = [on<boolean>('level-show', (auto) => load(auto)), on<Settings>('settings-changed', (s) => (app.settings = s))];
+    const offs = [on<boolean | null>('level-show', (auto) => load(auto)), on<Settings>('settings-changed', (s) => (app.settings = s))];
     return () => { offs.forEach((o) => o.then((f) => f())); clearTimeout(timer); };
   });
 </script>
@@ -44,6 +45,7 @@
   <header onmousedown={drag} role="toolbar" tabindex="-1">
     <img src="/icon.svg" alt="" width="16" height="16" />
     <span class="display grow">Level {info?.level?.[1] ?? '?'}{#if at.cur}{' · '}{at.cur.label}{/if}</span>
+    {#if info?.level}<span class="faint">{info.level[0]}</span>{/if}
     <button class="ghost sm icon" aria-label="Close" onmousedown={(e) => e.stopPropagation()} onclick={close}>✕</button>
   </header>
   {#if !guide}
@@ -52,13 +54,13 @@
     {#if soon && at.next}
       <div class="row next">
         <b class="gold">At level {at.next.from}: {at.next.label}</b>
-        {#each soon.added as s (s.gem)}<div><span class="up">+ {s.gem}</span>{#if s.supports.length}{' '}<span class="faint">with {s.supports.join(', ')}</span>{/if}</div>{/each}
-        {#each soon.changed as c (c.gem)}<div>{c.gem}:{#if c.add.length}{' '}<span class="up">+ {c.add.join(', ')}</span>{/if}{#if c.drop.length}{' '}<span class="down">− {c.drop.join(', ')}</span>{/if}</div>{/each}
+        {#each soon.added as s}<div><span class="up">+ {s.gem}</span>{#if s.supports.length}{' '}<span class="faint">with {s.supports.join(', ')}</span>{/if}</div>{/each}
+        {#each soon.changed as c}<div>{c.gem}:{#if c.add.length}{' '}<span class="up">+ {c.add.join(', ')}</span>{/if}{#if c.drop.length}{' '}<span class="down">− {c.drop.join(', ')}</span>{/if}</div>{/each}
         {#if soon.dropped.length}<div class="down">− {soon.dropped.join(', ')}</div>{/if}
       </div>
     {/if}
     {#if at.cur}
-      {#each at.cur.skills as s (s.gem)}
+      {#each at.cur.skills as s}
         <div class="row sk"><b>{s.gem}</b>{#if s.supports.length}<span class="muted">{s.supports.join(' · ')}</span>{/if}</div>
       {/each}
     {/if}

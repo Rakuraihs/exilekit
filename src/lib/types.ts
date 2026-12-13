@@ -38,7 +38,7 @@ export interface Settings {
   watch: string[]; alerts: Alert[]; saved_searches: SavedSearch[]; currency_display: string;
   filter_auto: boolean; filter_profiles: FilterProfile[]; ui_scale: number; waystone_bad: string[]; my_items: Record<string, Item[]>;
   whisper_alerts: boolean; whisper_pos: [number, number] | null;
-  level_overlay: boolean; level_guide: string; level_pos: [number, number] | null;
+  level_overlay: boolean; level_guide: string; level_char: string; level_pos: [number, number] | null;
 }
 export interface ActionInfo { id: string; label: string; screen: string; default: string; current: string; error: string | null }
 export interface Series { times: number[]; values: (number | null)[] }

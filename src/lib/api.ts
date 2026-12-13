@@ -46,6 +46,7 @@ export const api = {
   hideWhisper: () => call<void>('hide_whisper'),
   whisperLog: () => call<string>('whisper_log'),
   leveling: () => call<LevelInfo>('leveling'),
+  levelChars: () => call<[string, number][]>('level_chars'),
   hideLevel: () => call<void>('hide_level'),
   autostart: () => call<boolean>('autostart'),
   setAutostart: (on: boolean) => call<void>('set_autostart', { on }),

@@ -11,7 +11,8 @@ use std::sync::LazyLock;
 
 static RE_RANGE: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"^(\d+)\s*-\s*(\d+)").unwrap());
 static RE_LEVEL: LazyLock<Regex> =
-    LazyLock::new(|| Regex::new(r": (\S+) \(([^)]+)\) is now level (\d+)\s*$").unwrap());
+    // System lines only ("] : "); chat is "] @From Name: ..." / "] Name: ...", so typed text can't fake a level-up.
+    LazyLock::new(|| Regex::new(r"\] : (\S+) \(([^)]+)\) is now level (\d+)\s*$").unwrap());
 
 #[derive(Deserialize)]
 struct File {
@@ -167,8 +168,9 @@ pub fn level_up(line: &str) -> Option<(String, u32)> {
     Some((c[1].to_string(), c[3].parse().ok()?))
 }
 
-/// The newest level-up in the log, read backwards from its end (the log grows to 100+ MB).
-pub fn last_level(path: &Path) -> Option<(String, u32)> {
+/// The newest level-up in the log (of `who`, or of anyone when empty), read backwards from its end (the log grows to
+/// 100+ MB). Party members' level-ups are in the log too, hence `who`.
+pub fn last_level(path: &Path, who: &str) -> Option<(String, u32)> {
     const CHUNK: u64 = 1 << 20;
     let mut f = std::fs::File::open(path).ok()?;
     let mut end = f.metadata().ok()?.len();
@@ -190,7 +192,8 @@ pub fn last_level(path: &Path) -> Option<(String, u32)> {
         if let Some(l) = String::from_utf8_lossy(&buf[cut..])
             .lines()
             .rev()
-            .find_map(level_up)
+            .filter_map(level_up)
+            .find(|l| who.is_empty() || l.0 == who)
         {
             return Some(l);
         }
@@ -198,6 +201,24 @@ pub fn last_level(path: &Path) -> Option<(String, u32)> {
         end = start;
     }
     None
+}
+
+/// Every character with a level-up in the log, newest first, with its last level.
+pub fn characters(path: &Path) -> Vec<(String, u32)> {
+    let Ok(t) = std::fs::read(path) else {
+        return vec![];
+    };
+    let mut seen: Vec<(String, u32)> = vec![];
+    for l in String::from_utf8_lossy(&t)
+        .lines()
+        .rev()
+        .filter_map(level_up)
+    {
+        if !seen.iter().any(|s| s.0 == l.0) {
+            seen.push(l);
+        }
+    }
+    seen
 }
 
 #[cfg(test)]
@@ -259,11 +280,23 @@ mod tests {
         );
         t.push_str(&"filler line\n".repeat(10));
         std::fs::write(&log, &t).unwrap();
-        assert_eq!(last_level(&log), Some(("Testchar".into(), 26)));
-        std::fs::write(&log, &t[..t.find("level 26").unwrap() - 40]).unwrap();
-        assert_eq!(last_level(&log), Some(("Testchar".into(), 25)));
+        t.push_str("2026/12/13 11:01:00 1 2 [INFO Client 1] : Partymate (Monk) is now level 9\n");
+        std::fs::write(&log, &t).unwrap();
+        assert_eq!(last_level(&log, "Testchar"), Some(("Testchar".into(), 26)));
+        assert_eq!(last_level(&log, ""), Some(("Partymate".into(), 9)));
         assert_eq!(
-            level_up("2026/12/13 1 2 [INFO Client 1] : @From Testchar: is now level 3"),
+            characters(&log),
+            [("Partymate".to_string(), 9), ("Testchar".to_string(), 26)]
+        );
+        std::fs::write(&log, &t[..t.find("level 26").unwrap() - 40]).unwrap();
+        assert_eq!(last_level(&log, "Testchar"), Some(("Testchar".into(), 25)));
+        // Chat can't fake a level-up.
+        assert_eq!(
+            level_up("2026/12/13 1 2 [INFO Client 1] @From Other: Bob (Monk) is now level 9"),
+            None
+        );
+        assert_eq!(
+            level_up("2026/12/13 1 2 [INFO Client 1] Other: Bob (Monk) is now level 9"),
             None
         );
         std::fs::remove_dir_all(dir).unwrap();
@@ -291,9 +324,11 @@ mod tests {
         let log = crate::whisper::log_path().expect("game log");
         let t = std::time::Instant::now();
         println!(
-            "level: {:?} in {:?}",
-            last_level(&log).map(|l| l.1),
+            "newest level-up: {:?} in {:?}",
+            last_level(&log, "").map(|l| l.1),
             t.elapsed()
         );
+        let t = std::time::Instant::now();
+        println!("{} characters in {:?}", characters(&log).len(), t.elapsed());
     }
 }

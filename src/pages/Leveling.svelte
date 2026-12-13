@@ -6,7 +6,11 @@
 
   // Your build-planner guides (the files the game imports), staged by level, with in-game gem names.
   let info = $state<LevelInfo | null>(null);
-  $effect(() => { api.leveling().then((i) => (info = i)); });
+  let chars = $state<[string, number][]>([]);
+  const load = () => api.leveling().then((i) => (info = i));
+  $effect(() => { load(); api.levelChars().then((c) => (chars = c)); });
+  // Party members level up in the same log: follow one character by name.
+  async function pickChar(name: string) { await saveSettings({ level_char: name }); load(); }
   const guide = $derived(info?.guides.find((g) => g.key === app.settings?.level_guide) ?? info?.guides[0] ?? null);
   const lvl = $derived(info?.level?.[1] ?? 1);
   const cur = $derived(guide ? stageAt(guide, lvl).cur : null);
@@ -15,7 +19,14 @@
 <div class="page fade-in">
   <div class="head">
     <h1 class="display grow">Leveling</h1>
-    {#if info?.level}<span class="chip">{info.level[0]} · level {info.level[1]}</span>{/if}
+    {#if chars.length}
+      <label class="row">Character
+        <select value={app.settings?.level_char ?? ''} onchange={(e) => pickChar(e.currentTarget.value)}>
+          <option value="">Whoever levelled last{info?.level ? ` (${info.level[0]})` : ''}</option>
+          {#each chars as [n, l]}<option value={n}>{n} · level {l}</option>{/each}
+        </select>
+      </label>
+    {:else if info?.level}<span class="chip">{info.level[0]} · level {info.level[1]}</span>{/if}
   </div>
 
   {#if !info}
@@ -39,19 +50,19 @@
         Pop up on level-up (15 s). Hotkey: <b>{app.settings?.hotkeys.leveling || 'none'}</b> (change in Settings).</label>
     </div>
 
-    {#each guide.stages as s, i (s.label)}
+    {#each guide.stages as s, i}
       {@const d = i > 0 ? stageDiff(guide.stages[i - 1], s) : null}
       <div class="panel pad stage" class:now={s === cur}>
         <div class="row"><b class="grow">{s.label}</b>{#if s === cur}<span class="chip">you are here</span>{/if}<span class="faint">{s.passives} passive points</span></div>
         {#if d && (d.added.length || d.changed.length || d.dropped.length)}
           <div class="chg">
-            {#each d.added as a (a.gem)}<span class="up">+ {a.gem}</span>{/each}
-            {#each d.changed as c (c.gem)}<span>{c.gem}:{#if c.add.length}{' '}<span class="up">+{c.add.join(', +')}</span>{/if}{#if c.drop.length}{' '}<span class="down">−{c.drop.join(', −')}</span>{/if}</span>{/each}
-            {#each d.dropped as g (g)}<span class="down">− {g}</span>{/each}
+            {#each d.added as a}<span class="up">+ {a.gem}</span>{/each}
+            {#each d.changed as c}<span>{c.gem}:{#if c.add.length}{' '}<span class="up">+{c.add.join(', +')}</span>{/if}{#if c.drop.length}{' '}<span class="down">−{c.drop.join(', −')}</span>{/if}</span>{/each}
+            {#each d.dropped as g}<span class="down">− {g}</span>{/each}
           </div>
         {/if}
-        {#each s.skills as k (k.gem)}
-          <div class="sk"><b>{k.gem}</b>{#each k.supports as x (x)}<span class="chip">{x}</span>{/each}</div>
+        {#each s.skills as k}
+          <div class="sk"><b>{k.gem}</b>{#each k.supports as x}<span class="chip">{x}</span>{/each}</div>
         {/each}
       </div>
     {/each}
@@ -61,7 +72,8 @@
 
 <style>
   .head, .row { display: flex; align-items: center; gap: 8px; }
-  select { width: 100%; margin-top: 4px; }
+  .grow select { width: 100%; margin-top: 4px; }
+  .head select { margin-left: 8px; }
   .stage { display: flex; flex-direction: column; gap: 6px; }
   .stage.now { border-color: var(--gold); }
   .sk { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; font-size: 13px; }
