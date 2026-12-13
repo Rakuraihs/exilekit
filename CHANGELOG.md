@@ -7,6 +7,7 @@ All notable changes to ExileKit. Format: [Keep a Changelog](https://keepachangel
 ## [0.1.0] - 2026-12-13
 
 ### Added
+- Two downloads per release: a portable zip (extract anywhere, double-click ExileKit.exe) and an installer.
 - Price check (Ctrl+E): hover an item in game and press the hotkey. Currency, fragments, runes, gems, uniques and other
   listed items are priced from hourly poe.ninja data; rares, magic and normal items are searched on the official trade
   site with their mods, pDPS and item level. Edit any filter in the popup and search again.
