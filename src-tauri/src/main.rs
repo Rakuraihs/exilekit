@@ -172,6 +172,20 @@ fn on_whisper(app: &AppHandle, wh: whisper::Whisper) {
     whisper_sound();
 }
 
+/// "Start with Windows": the state lives in Windows itself (the user's Run entry), not in settings.json.
+#[tauri::command]
+fn autostart(app: AppHandle) -> bool {
+    use tauri_plugin_autostart::ManagerExt;
+    app.autolaunch().is_enabled().unwrap_or(false)
+}
+
+#[tauri::command]
+fn set_autostart(app: AppHandle, on: bool) -> Result<(), String> {
+    use tauri_plugin_autostart::ManagerExt;
+    let m = app.autolaunch();
+    if on { m.enable() } else { m.disable() }.map_err(|e| e.to_string())
+}
+
 #[tauri::command]
 fn hide_whisper(app: AppHandle) {
     if let Some(w) = app.get_webview_window("whisper") {
@@ -982,6 +996,10 @@ fn main() {
         }))
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_updater::Builder::new().build())
+        .plugin(tauri_plugin_autostart::init(
+            tauri_plugin_autostart::MacosLauncher::LaunchAgent,
+            Some(vec!["--minimized"]),
+        ))
         .plugin(tauri_plugin_notification::init())
         .plugin(
             tauri_plugin_global_shortcut::Builder::new()
@@ -1188,6 +1206,8 @@ fn main() {
             install_update,
             hide_whisper,
             whisper_log,
+            autostart,
+            set_autostart,
             app_info
         ])
         .run(tauri::generate_context!())

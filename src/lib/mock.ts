@@ -169,6 +169,8 @@ export async function mock(cmd: string, args?: Record<string, unknown>): Promise
     case 'pinned_result': return location.search.includes('waystone') ? waystone : sigil;
     case 'trade_search': return rare.trade;
     case 'hotkeys_state': return false;
+    case 'autostart': return false;
+    case 'set_autostart': return;
     case 'whisper_log': return 'E:\\SteamLibrary\\steamapps\\common\\Path of Exile 2\\logs\\Client.txt';
     case 'check_update': return { current: '0.1.0', latest: '0.1.0', newer: false, url: '', notes: '' };
     case 'app_info': return { version: '0.1.0', changelog: '# Changelog\n\n## [0.1.0]\n- Preview build' };
