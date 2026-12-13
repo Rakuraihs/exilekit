@@ -91,46 +91,46 @@
     </div>
   {:else if tab === 'general'}
     <div class="panel box form">
-      <label class="field"><span>League</span>
+      <div class="field"><label for="set-league">League</label>
         <div class="stack">
-          <select value={s.league} onchange={(e) => saveSettings({ league: e.currentTarget.value })}>
+          <select id="set-league" value={s.league} onchange={(e) => saveSettings({ league: e.currentTarget.value })}>
             {#each app.econ?.leagues.length ? app.econ.leagues : [{ id: s.league, name: s.league }] as l (l.id)}<option value={l.id}>{l.name}</option>{/each}
           </select>
           <p class="muted small">Each league has its own economy: Hardcore prices differ from softcore. This one choice sets the prices for the price check, Economy, Market Movers, Price Alerts and the loot filter tiers, and the league the trade site searches. ExileKit can't see which league your character is in (that needs your GGG login), so pick it here or at the top of the window. Changing it reloads prices and rebuilds your filters.</p>
         </div>
-      </label>
-      <label class="field"><span>Trade search listings</span>
-        <select value={s.trade_status} onchange={(e) => saveSettings({ trade_status: e.currentTarget.value })}>
+      </div>
+      <div class="field"><label for="set-trade">Trade search listings</label>
+        <select id="set-trade" value={s.trade_status} onchange={(e) => saveSettings({ trade_status: e.currentTarget.value })}>
           <option value="available">Instant buyout + in person</option><option value="securable">Instant buyout only</option>
           <option value="online">In person (online)</option><option value="onlineleague">In person (online in league)</option><option value="any">Any</option>
         </select>
-      </label>
-      <label class="field"><span>Mod filter minimum</span>
-        <div class="row"><input type="range" min="50" max="100" step="5" value={s.stat_min_pct} onchange={(e) => saveSettings({ stat_min_pct: +e.currentTarget.value })} /><b>{s.stat_min_pct}%</b><span class="muted small">of your item's roll</span></div>
-      </label>
-      <label class="field"><span>Prices shown in</span>
-        <select value={s.currency_display} onchange={(e) => saveSettings({ currency_display: e.currentTarget.value })}>
+      </div>
+      <div class="field"><label for="set-modmin">Mod filter minimum</label>
+        <div class="row"><input id="set-modmin" type="range" min="50" max="100" step="5" value={s.stat_min_pct} onchange={(e) => saveSettings({ stat_min_pct: +e.currentTarget.value })} /><b>{s.stat_min_pct}%</b><span class="muted small">of your item's roll</span></div>
+      </div>
+      <div class="field"><label for="set-prices">Prices shown in</label>
+        <select id="set-prices" value={s.currency_display} onchange={(e) => saveSettings({ currency_display: e.currentTarget.value })}>
           <option value="adaptive">Adaptive (ex under 1 div, div above)</option><option value="exalted">Always Exalted</option><option value="divine">Always Divine</option>
         </select>
-      </label>
-      <label class="field"><span>Text size</span>
+      </div>
+      <div class="field"><label for="set-scale">Text size</label>
         <div class="stack">
-          <select value={String(s.ui_scale)} onchange={(e) => saveSettings({ ui_scale: +e.currentTarget.value })}>
+          <select id="set-scale" value={String(s.ui_scale)} onchange={(e) => saveSettings({ ui_scale: +e.currentTarget.value })}>
             <option value="0">Auto for this screen ({Math.round(autoScale() * 100)}%)</option>
             {#each [0.9, 1, 1.1, 1.25, 1.4, 1.5, 1.75] as z (z)}<option value={String(z)}>{Math.round(z * 100)}%</option>{/each}
             {#if s.ui_scale && ![0.9, 1, 1.1, 1.25, 1.4, 1.5, 1.75].includes(s.ui_scale)}<option value={String(s.ui_scale)}>{Math.round(s.ui_scale * 100)}%</option>{/if}
           </select>
           <span class="muted small">Ctrl + / Ctrl − / Ctrl 0 also work anywhere in the window.</span>
         </div>
-      </label>
-      <label class="field"><span>Price popup position</span>
+      </div>
+      <div class="field"><label for="set-popup">Price popup position</label>
         <div class="row">
-          <select value={s.popup_mode} onchange={(e) => saveSettings({ popup_mode: e.currentTarget.value as 'cursor' | 'fixed' })}>
+          <select id="set-popup" value={s.popup_mode} onchange={(e) => saveSettings({ popup_mode: e.currentTarget.value as 'cursor' | 'fixed' })}>
             <option value="cursor">Next to the mouse</option><option value="fixed">Where I last dragged it</option>
           </select>
           <button class="sm" disabled={!s.popup_pos} onclick={() => saveSettings({ popup_pos: null })}>Reset position</button>
         </div>
-      </label>
+      </div>
       <label class="check"><input type="checkbox" checked={s.hotkeys_only_in_game} onchange={(e) => saveSettings({ hotkeys_only_in_game: e.currentTarget.checked })} /> Hotkeys only while the game or ExileKit is focused</label>
       <label class="check"><input type="checkbox" checked={s.restore_clipboard} onchange={(e) => saveSettings({ restore_clipboard: e.currentTarget.checked })} /> Restore my clipboard after a price check</label>
       <label class="check"><input type="checkbox" checked={autostart} onchange={toggleAutostart} /> Start ExileKit with Windows (in the tray, no window)</label>
@@ -167,14 +167,15 @@
   .hk-row { display: flex; align-items: center; gap: 12px; padding: 6px 8px; border-radius: 6px; font-size: 13px; }
   .hk-row:hover { background: var(--hover); }
   .small { font-size: 12px; }
-  .form { max-width: 720px; gap: 14px; }
-  .field { display: grid; grid-template-columns: 200px 1fr; align-items: center; gap: 12px; }
-  .field > span { color: var(--muted); }
+  /* The form uses the window's width: names on the left, controls fill the rest. */
+  .form { gap: 14px; }
+  .field { display: grid; grid-template-columns: minmax(160px, 240px) 1fr; align-items: center; gap: 12px; }
+  .field > label { color: var(--muted); }
   /* Every control in a field column has the same width, so the column reads as one line. */
-  .field select, .field .stack, .field > .row { width: 100%; max-width: 460px; }
+  .field select, .field .stack, .field > .row { width: 100%; }
   .field .row select { flex: 1; }
   .stack { display: flex; flex-direction: column; gap: var(--space-2); }
-  .field > span { align-self: start; padding-top: 9px; }
+  .field > label { align-self: start; padding-top: 9px; }
   .update { padding: 10px 12px; border-radius: 8px; border: 1px solid var(--line); background: #1a130c; display: flex; gap: 10px; align-items: center; }
   .update.new { border-color: var(--gold); }
   .notes :global(h3) { font: 700 16px Cinzel, serif; color: var(--gold2); margin: 18px 0 6px; }
