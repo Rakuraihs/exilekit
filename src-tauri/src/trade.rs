@@ -329,23 +329,26 @@ impl Trade {
             } else {
                 Some(values.iter().sum::<f64>() / values.len() as f64)
             };
-            let min = value.map(|v| {
-                if v >= 0.0 {
-                    (v * pct as f64 / 100.0).floor()
-                } else {
-                    v
-                }
-            });
+            let min = value.map(|v| min_for(v, pct, m.ranges.first().copied().flatten()));
             // Weapon damage mods are covered by the pDPS filter; implicits/runes/enchants are fixed by the base.
             let covered = pdps.is_some()
                 && m.kind == "explicit"
                 && (m.text.contains("increased Physical Damage")
                     || (m.text.starts_with("Adds") && m.text.contains("Physical Damage"))
                     || m.text.contains("increased Attack Speed"));
+            // A unique's mods are the same lines on every copy: only the ones whose roll can differ say anything
+            // (a real range, or a corrupted value outside it). Without ranges (plain copy) all of them count.
+            // A value below its range filters nothing (every normal copy beats it), so it starts unticked too.
+            let rolls = it.rarity != "Unique"
+                || m.ranges
+                    .iter()
+                    .zip(&m.values)
+                    .any(|(r, v)| r.is_none_or(|(lo, hi)| (lo < hi && *v >= lo) || *v > hi));
             let enabled = matches!(
                 m.kind.as_str(),
                 "explicit" | "fractured" | "desecrated" | "crafted"
-            ) && !covered;
+            ) && !covered
+                && rolls;
             spec.stats.push(StatFilter {
                 id: e.id.clone(),
                 text: m.text.clone(),
@@ -479,8 +482,31 @@ pub fn urlencode(s: &str) -> String {
         .collect()
 }
 
+/// Search minimum for a mod value: `pct`% of it, kept to the value's own decimals (1.1 -> 0.9, not 0).
+/// A corrupted value above its normal range searches above that range, so it finds copies like it.
+fn min_for(v: f64, pct: u32, range: Option<(f64, f64)>) -> f64 {
+    if v < 0.0 {
+        return v;
+    }
+    let step = if v.fract() == 0.0 { 1.0 } else { 0.1 };
+    let mut min = (v * pct as f64 / 100.0 / step).floor() * step;
+    if let Some((_, hi)) = range.filter(|&(_, hi)| v > hi) {
+        min = min.max(hi + step).min(v);
+    }
+    (min * 10.0).round() / 10.0
+}
+
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn min_keeps_decimals_and_corrupted_rolls() {
+        assert_eq!(min_for(92.0, 90, Some((80.0, 99.0))), 82.0);
+        assert_eq!(min_for(1.1, 90, None), 0.9);
+        assert_eq!(min_for(64.0, 90, Some((40.0, 60.0))), 61.0); // above range: only copies above it
+        assert_eq!(min_for(1.1, 90, Some((1.0, 1.0))), 1.1);
+        assert_eq!(min_for(-5.0, 90, None), -5.0);
+    }
+
     use super::*;
 
     #[test]

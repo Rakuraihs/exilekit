@@ -388,8 +388,9 @@ async fn price(app: &AppHandle, text: &str) -> Result<PriceResult, String> {
         trade_error: None,
         checked_at: now(),
     };
-    // Stackables and uniques found on poe.ninja are priced from it; everything else goes to the trade site.
-    let needs_trade = r.ninja.is_empty() || (r.item.is_equipment() && r.item.rarity != "Unique");
+    // Stackables are priced from poe.ninja. Equipment also goes to the trade site: a unique's poe.ninja price is its
+    // typical copy, and the search with this copy's rolls (and corruption) shows what these rolls go for.
+    let needs_trade = r.ninja.is_empty() || r.item.is_equipment();
     if needs_trade {
         match st
             .trade

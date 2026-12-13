@@ -1,4 +1,4 @@
-export interface Mod { text: string; kind: string; values: number[]; tier: number | null; affix: string | null }
+export interface Mod { text: string; kind: string; values: number[]; ranges?: ([number, number] | null)[]; tier: number | null; affix: string | null }
 export interface Props {
   phys: [number, number] | null; ele: [number, number][]; chaos: [number, number] | null; aps: number | null;
   crit: number | null; armour: number | null; evasion: number | null; es: number | null; block: number | null; spirit: number | null;
