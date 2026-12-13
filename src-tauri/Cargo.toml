@@ -1,6 +1,6 @@
 [package]
 name = "exilekit"
-version = "0.2.3"
+version = "0.2.4"
 description = "Path of Exile 2 price checker and economy tools"
 authors = ["Rakuraihs"]
 license = "MIT"
