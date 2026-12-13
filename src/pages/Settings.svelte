@@ -27,6 +27,12 @@
     await saveSettings({ hotkeys: Object.fromEntries(actions.map((a) => [a.id, a.default])) });
     await refresh();
   }
+  let installing = $state(false);
+  async function installUpdate() {
+    installing = true;
+    updateError = '';
+    try { await api.installUpdate(); } catch (e) { updateError = String(e); installing = false; }
+  }
   async function checkUpdate() {
     checking = true;
     updateError = '';
@@ -134,7 +140,9 @@
       </div>
       {#if update}
         <div class="update" class:new={update.newer}>
-          {#if update.newer}<b>Version {update.latest} is available.</b> <button class="primary sm" onclick={() => api.openUrl(update!.url)}>Download ↗</button>{:else}You have the latest version ({update.current}).{/if}
+          {#if update.newer}<b>Version {update.latest} is available.</b>
+            <button class="primary sm" onclick={installUpdate} disabled={installing}>{installing ? 'Installing…' : 'Update now'}</button>
+            <button class="sm" onclick={() => api.openUrl(update!.url)}>Release notes ↗</button>{:else}You have the latest version ({update.current}).{/if}
         </div>
       {/if}
       {#if updateError}<p class="error">{updateError}</p>{/if}

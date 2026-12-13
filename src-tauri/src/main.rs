@@ -902,6 +902,25 @@ fn hide_popup(app: AppHandle) {
     }
 }
 
+/// Download the latest release's installer, check its signature against the key in tauri.conf.json, install it
+/// (passive: a small progress window) and restart. On Windows the installer closes ExileKit itself.
+#[tauri::command]
+async fn install_update(app: AppHandle) -> Result<(), String> {
+    use tauri_plugin_updater::UpdaterExt;
+    let update = app
+        .updater()
+        .map_err(|e| e.to_string())?
+        .check()
+        .await
+        .map_err(|e| e.to_string())?
+        .ok_or("You already have the latest version.")?;
+    update
+        .download_and_install(|_, _| {}, || {})
+        .await
+        .map_err(|e| e.to_string())?;
+    app.restart();
+}
+
 #[tauri::command]
 fn hotkeys_state(st: State<'_, AppState>) -> bool {
     st.hotkeys_on.load(Ordering::SeqCst)
@@ -962,6 +981,7 @@ fn main() {
             show_main(app, None)
         }))
         .plugin(tauri_plugin_opener::init())
+        .plugin(tauri_plugin_updater::Builder::new().build())
         .plugin(tauri_plugin_notification::init())
         .plugin(
             tauri_plugin_global_shortcut::Builder::new()
@@ -1165,6 +1185,7 @@ fn main() {
             create_filter,
             hotkeys_state,
             check_update,
+            install_update,
             hide_whisper,
             whisper_log,
             app_info
