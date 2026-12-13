@@ -81,6 +81,10 @@ pub struct Settings {
     pub ui_scale: f64,
     /// Waystone mods the user marked as bad for their build, by mod text with numbers as '#'.
     pub waystone_bad: Vec<String>,
+    /// Show a small overlay (and a sound) when someone whispers to buy from you; read from the game's Client.txt.
+    pub whisper_alerts: bool,
+    /// Where the whisper overlay was last moved to; None = top centre of the main screen.
+    pub whisper_pos: Option<(i32, i32)>,
 }
 
 /// A set of the user's filters that share one price-tier setup.
@@ -393,6 +397,8 @@ impl Default for Settings {
             filter_profiles: vec![FilterProfile::default()],
             ui_scale: 0.0,
             waystone_bad: Vec::new(),
+            whisper_alerts: true,
+            whisper_pos: None,
         }
     }
 }
