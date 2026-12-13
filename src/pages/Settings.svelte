@@ -1,6 +1,6 @@
 <script lang="ts">
   import HotkeyInput from '../components/HotkeyInput.svelte';
-  import { api } from '../lib/api';
+  import { api, autoScale } from '../lib/api';
   import { app, saveSettings } from '../lib/store.svelte';
   import type { ActionInfo, UpdateInfo } from '../lib/types';
 
@@ -78,9 +78,12 @@
   {:else if tab === 'general'}
     <div class="panel box form">
       <label class="field"><span>League</span>
-        <select value={s.league} onchange={(e) => saveSettings({ league: e.currentTarget.value })}>
-          {#each app.econ?.leagues.length ? app.econ.leagues : [{ id: s.league, name: s.league }] as l (l.id)}<option value={l.id}>{l.name}</option>{/each}
-        </select>
+        <div class="stack">
+          <select value={s.league} onchange={(e) => saveSettings({ league: e.currentTarget.value })}>
+            {#each app.econ?.leagues.length ? app.econ.leagues : [{ id: s.league, name: s.league }] as l (l.id)}<option value={l.id}>{l.name}</option>{/each}
+          </select>
+          <p class="muted small">Each league has its own economy: Hardcore prices differ from softcore. This one choice sets the prices for the price check, Economy, Market Movers, Price Alerts and the loot filter tiers, and the league the trade site searches. ExileKit can't see which league your character is in (that needs your GGG login), so pick it here or at the top of the window. Changing it reloads prices and rebuilds your filters.</p>
+        </div>
       </label>
       <label class="field"><span>Trade search listings</span>
         <select value={s.trade_status} onchange={(e) => saveSettings({ trade_status: e.currentTarget.value })}>
@@ -95,6 +98,16 @@
         <select value={s.currency_display} onchange={(e) => saveSettings({ currency_display: e.currentTarget.value })}>
           <option value="adaptive">Adaptive (ex under 1 div, div above)</option><option value="exalted">Always Exalted</option><option value="divine">Always Divine</option>
         </select>
+      </label>
+      <label class="field"><span>Text size</span>
+        <div class="stack">
+          <select value={String(s.ui_scale)} onchange={(e) => saveSettings({ ui_scale: +e.currentTarget.value })}>
+            <option value="0">Auto for this screen ({Math.round(autoScale() * 100)}%)</option>
+            {#each [0.9, 1, 1.1, 1.25, 1.4, 1.5, 1.75] as z (z)}<option value={String(z)}>{Math.round(z * 100)}%</option>{/each}
+            {#if s.ui_scale && ![0.9, 1, 1.1, 1.25, 1.4, 1.5, 1.75].includes(s.ui_scale)}<option value={String(s.ui_scale)}>{Math.round(s.ui_scale * 100)}%</option>{/if}
+          </select>
+          <span class="muted small">Ctrl + / Ctrl − / Ctrl 0 also work anywhere in the window.</span>
+        </div>
       </label>
       <label class="field"><span>Price popup position</span>
         <div class="row">
@@ -127,10 +140,10 @@
 </div>
 
 <style>
-  .page { padding: 22px 26px; display: flex; flex-direction: column; gap: 14px; height: 100%; overflow: auto; }
+  .page { height: 100%; overflow: auto; }
   .tabs { display: flex; gap: 6px; }
   .tabs .on { border-color: var(--gold); color: var(--gold2); background: #2a1f12; }
-  .box { padding: 18px; display: flex; flex-direction: column; gap: 8px; }
+
   .screen { margin-top: 12px; }
   .hk-row { display: flex; align-items: center; gap: 12px; padding: 6px 8px; border-radius: 6px; font-size: 13px; }
   .hk-row:hover { background: var(--hover); }
@@ -138,7 +151,11 @@
   .form { max-width: 720px; gap: 14px; }
   .field { display: grid; grid-template-columns: 200px 1fr; align-items: center; gap: 12px; }
   .field > span { color: var(--muted); }
-  .check { display: flex; align-items: center; gap: 10px; }
+  /* Every control in a field column has the same width, so the column reads as one line. */
+  .field select, .field .stack, .field > .row { width: 100%; max-width: 460px; }
+  .field .row select { flex: 1; }
+  .stack { display: flex; flex-direction: column; gap: var(--space-2); }
+  .field > span { align-self: start; padding-top: 9px; }
   .update { padding: 10px 12px; border-radius: 8px; border: 1px solid var(--line); background: #1a130c; display: flex; gap: 10px; align-items: center; }
   .update.new { border-color: var(--gold); }
   .notes :global(h3) { font: 700 16px Cinzel, serif; color: var(--gold2); margin: 18px 0 6px; }

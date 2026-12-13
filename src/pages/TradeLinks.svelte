@@ -65,9 +65,9 @@
 </div>
 
 <style>
-  .page { padding: 22px 26px; display: flex; flex-direction: column; gap: 14px; }
+
   .cols { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
-  .box { padding: 16px; display: flex; flex-direction: column; gap: 6px; }
+
   .form { display: flex; flex-direction: column; gap: 8px; margin: 8px 0 12px; }
   .line { display: flex; align-items: center; gap: 6px; padding: 4px 0; border-bottom: 1px solid #241a10; font-size: 13px; }
   .open { justify-content: flex-start; }

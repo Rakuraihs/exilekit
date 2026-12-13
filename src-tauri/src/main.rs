@@ -667,6 +667,10 @@ fn save_settings(app: AppHandle, settings: Settings) -> Result<(), String> {
                 .await
                 .is_ok()
             {
+                // Filters follow the league's prices right away, not at the next hourly refresh.
+                if crate::settings(&app2).filter_auto {
+                    let _ = build_filter(&app2);
+                }
                 let _ = app2.emit("econ-updated", ());
             }
         });

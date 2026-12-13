@@ -146,12 +146,12 @@
 <style>
   .eco { display: flex; height: 100%; min-height: 0; position: relative; }
   td { white-space: nowrap; }
-  aside { width: 190px; border-right: 1px solid var(--line); overflow: auto; padding: 12px 8px; display: flex; flex-direction: column; gap: 1px; }
+  aside { width: 190px; border-right: 1px solid var(--line); overflow: auto; padding: var(--space-3) var(--space-2); display: flex; flex-direction: column; gap: 2px; }
   .group { font: 600 11px Inter; text-transform: uppercase; letter-spacing: 0.08em; color: var(--faint); margin: 12px 8px 4px; }
   .cat { height: 30px; width: 100%; justify-content: space-between; background: transparent; border-color: transparent; color: var(--muted); font-size: 13px; }
   .cat:hover { background: var(--hover); color: var(--text); border-color: transparent; }
   .cat.active { background: #2a1f12; color: var(--gold2); border-color: var(--line2); }
-  .main { flex: 1; min-width: 0; display: flex; flex-direction: column; padding: 18px 20px; gap: 12px; }
+  .main { flex: 1; min-width: 0; display: flex; flex-direction: column; padding: var(--space-5); gap: var(--space-3); }
   .table { flex: 1; overflow: auto; min-height: 0; }
   tr { cursor: pointer; }
   tr.sel { background: #2a1f12; }

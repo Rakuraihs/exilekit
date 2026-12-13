@@ -36,7 +36,7 @@ export interface Settings {
   league: string; hotkeys: Record<string, string>; trade_status: string; stat_min_pct: number; popup_mode: 'cursor' | 'fixed';
   popup_pos: [number, number] | null; restore_clipboard: boolean; hotkeys_only_in_game: boolean; close_to_tray: boolean;
   watch: string[]; alerts: Alert[]; saved_searches: SavedSearch[]; currency_display: string;
-  filter_auto: boolean; filter_profiles: FilterProfile[];
+  filter_auto: boolean; filter_profiles: FilterProfile[]; ui_scale: number;
 }
 export interface ActionInfo { id: string; label: string; screen: string; default: string; current: string; error: string | null }
 export interface Series { times: number[]; values: (number | null)[] }

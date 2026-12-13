@@ -18,6 +18,11 @@ All notable changes to ExileKit. Format: [Keep a Changelog](https://keepachangel
 - Market movers: biggest risers and fallers over 24 hours and 7 days, with a minimum-volume filter.
 - Trade links: open the hovered item on the trade site (Ctrl+Alt+E), for any item, and keep your own saved searches.
 - Price alerts: get a Windows notification when an item goes above/below a price or moves by a % (no need to watch it).
+- Text size setting (Auto by screen width, 90-175%) and Ctrl + / Ctrl - / Ctrl 0; the side menu folds to icons on
+  narrow windows, with a toggle that is remembered.
+- Every icon button shows its name on hover straight away.
+- One spacing scale and two control heights across every page, so panels, rows and fields line up.
+- Settings explain the league choice: one league sets prices everywhere (price check, economy, alerts, filters, trade).
 - Loot Filter page: builds a copy of your own filters with price tiers on top, regrouped automatically when prices
   update. Profiles (e.g. one per build) each tick their own filters, with search, and have their own tiers. A General
   ladder (50+ div, 10-50 div, 5-10 div, 1-5 div, 30 ex-1 div, 10-30 ex, 3-10 ex) applies to every category, and any

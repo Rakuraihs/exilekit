@@ -66,11 +66,11 @@
 </div>
 
 <style>
-  .page { padding: 22px 26px; display: flex; flex-direction: column; gap: 16px; height: 100%; }
+  .page { height: 100%; }
   .layout { display: grid; grid-template-columns: 340px minmax(0, 1fr); gap: 14px; min-height: 0; flex: 1; }
   .left { display: flex; flex-direction: column; gap: 12px; min-height: 0; }
   .right { overflow: auto; min-height: 0; padding-right: 4px; }
-  .box { padding: 14px; display: flex; flex-direction: column; gap: 10px; }
+
   .box p { margin: 0; font-size: 13px; }
   .line { width: 100%; justify-content: flex-start; height: 32px; font-size: 13px; }
   .line.active { background: var(--hover); border-color: var(--line2); }

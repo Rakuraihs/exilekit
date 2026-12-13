@@ -22,6 +22,16 @@ export async function win() {
   return getCurrentWindow();
 }
 
+/** Auto text size: bigger on wide screens (screen.width is in CSS px, so Windows display scaling is already in it). */
+export const autoScale = () => (screen.width >= 2400 ? 1.25 : screen.width >= 1900 ? 1.1 : 1);
+
+/** Zooms the whole window like a browser (layout reflows, nothing gets blurry). */
+export async function setZoom(scale: number) {
+  if (!inApp) { (document.documentElement.style as CSSStyleDeclaration & { zoom: string }).zoom = String(scale); return; }
+  const { getCurrentWebview } = await import('@tauri-apps/api/webview');
+  await getCurrentWebview().setZoom(scale);
+}
+
 export const api = {
   settings: () => call<Settings>('get_settings'),
   saveSettings: (settings: Settings) => call<void>('save_settings', { settings }),

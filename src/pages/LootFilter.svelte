@@ -355,24 +355,22 @@
 </div>
 
 <style>
-  .page { display: flex; flex-direction: column; gap: 14px; }
+
   .lead { max-width: 900px; }
-  .wrap { flex-wrap: wrap; }
   .nowrap { white-space: nowrap; gap: 6px; }
-  .search { width: 100%; margin: 8px 0; }
+  .search { width: 100%; }
   .profiles button.on { background: #2a1f12; border-color: var(--gold); color: var(--gold2); }
   .pname { font-weight: 600; width: 200px; }
-  .newf { margin-top: 8px; }
   .taken { opacity: 0.55; }
   .note { margin: 4px 0 0; padding: 6px 10px; border-left: 3px solid var(--gold); background: #2a1f12; font-size: 12.5px; }
-  .themes { display: grid; grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); gap: 8px; margin-top: 8px; }
+  .themes { display: grid; grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); gap: var(--space-2); }
   .theme { display: flex; flex-direction: column; align-items: flex-start; gap: 4px; text-align: left; padding: 10px; height: auto; min-height: 0; white-space: normal; }
   .theme .about { font-size: 11.5px; line-height: 1.3; }
   .sw { display: flex; gap: 3px; }
   .sw i { width: 22px; height: 18px; border: 2px solid; font-style: normal; font-size: 11px; display: grid; place-items: center; font-weight: 700; }
-  .files { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 4px 12px; max-height: 180px; overflow: auto; }
+  .files { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: var(--space-2) var(--space-3); max-height: 180px; overflow: auto; }
   .file { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-  .layout { display: grid; grid-template-columns: 210px 1fr; gap: 14px; align-items: start; }
+  .layout { display: grid; grid-template-columns: 210px 1fr; gap: var(--space-4); align-items: start; }
   aside { display: flex; flex-direction: column; padding: 8px; gap: 2px; position: sticky; top: 0; max-height: calc(100vh - 120px); overflow: auto; }
   .glabel { font-size: 11px; text-transform: uppercase; letter-spacing: 0.06em; margin: 10px 6px 2px; }
   .sec { display: flex; justify-content: space-between; align-items: center; gap: 6px; text-align: left; background: none; border: 1px solid transparent; padding: 5px 8px; }
@@ -380,14 +378,14 @@
   .sec.off { opacity: 0.5; }
   .sec .muted { font-size: 11px; }
   .tag { font-size: 10.5px; padding: 0 5px; border: 1px solid var(--line2); border-radius: 4px; }
-  .tiers { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
+  .tiers { display: flex; flex-direction: column; gap: var(--space-3); min-width: 0; }
   .tier { display: grid; grid-template-columns: 250px 1fr; gap: 16px; }
   .preview { display: flex; flex-direction: column; gap: 8px; padding: 14px; border-radius: 8px; background: repeating-linear-gradient(45deg, #1b1a17, #1b1a17 8px, #22201b 8px, #22201b 16px); }
   .drop { border: 2px solid; padding: 3px 10px; align-self: flex-start; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-family: 'Fontin', Georgia, serif; }
   .fx { display: flex; flex-direction: column; gap: 4px; font-size: 12px; }
   .range { color: var(--gold2); font-weight: 600; font-size: 13px; }
   .beam { display: inline-block; width: 6px; height: 16px; margin-right: 6px; vertical-align: middle; border-radius: 3px; }
-  .edit { display: flex; flex-direction: column; gap: 10px; min-width: 0; }
+  .edit { display: flex; flex-direction: column; gap: var(--space-3); min-width: 0; }
   .name { font-weight: 600; width: 170px; }
   .items .list { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 4px; }
   .button-like { cursor: pointer; border: 1px solid var(--line2); border-radius: 6px; padding: 3px 9px; font-size: 12.5px; }

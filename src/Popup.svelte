@@ -1,4 +1,5 @@
 <script lang="ts">
+  import Tooltip from './components/Tooltip.svelte';
   import PriceView from './components/PriceView.svelte';
   import { api, on, win } from './lib/api';
   import { app } from './lib/store.svelte';
@@ -35,6 +36,8 @@
   const pin = () => result && api.pinPopup($state.snapshot(result) as PriceResult);
   const drag = async (e: MouseEvent) => { if (e.button === 0) (await win())?.startDragging(); };
 </script>
+
+<Tooltip />
 
 <svelte:window onkeydown={(e) => e.key === 'Escape' && close()} />
 

@@ -27,13 +27,22 @@
   --currency: #c2b48e;
   --radius: 10px;
   --radius-sm: 6px;
-  --h-sm: 28px;
-  --h-md: 34px;
+  /* One spacing scale (2026-12-13, owner: "general padding margin spacing ... applied on all screens"): 4/8/12/16/24
+     only. Row gaps 8, inside a panel 12, panel padding 16, between page sections and page padding 24. */
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-5: 24px;
+  /* Two control heights: compact (chips, table and icon buttons) and default (every field, button, select). */
+  --h-sm: 30px;
+  --h-md: 38px;
   --shadow: 0 10px 30px rgba(0, 0, 0, 0.45);
   --ease: cubic-bezier(0.2, 0.8, 0.2, 1);
   color-scheme: dark;
   font-family: Inter, 'Segoe UI', system-ui, sans-serif;
   font-size: 14px;
+  line-height: 1.45;
   color: var(--text);
   background: var(--bg);
 }
@@ -70,7 +79,7 @@ button.icon { width: var(--h-md); padding: 0; justify-content: center; }
 button.sm.icon { width: var(--h-sm); }
 :focus-visible { outline: 2px solid var(--gold); outline-offset: 2px; }
 
-input[type='text'], input[type='number'], input[type='search'], select, textarea {
+input:not([type]), input[type='text'], input[type='number'], input[type='search'], select, textarea {
   height: var(--h-md); padding: 0 10px; border-radius: var(--radius-sm); border: 1px solid var(--line2); background: var(--bg2);
   outline: none; transition: border-color 0.15s;
 }
@@ -83,7 +92,13 @@ input[type='checkbox'] { accent-color: var(--gold); width: 16px; height: 16px; }
 .faint { color: var(--faint); }
 .up { color: var(--up); }
 .down { color: var(--down); }
-.row { display: flex; align-items: center; gap: 8px; }
+.row { display: flex; align-items: center; gap: var(--space-2); }
+.row.wrap, .wrap { flex-wrap: wrap; row-gap: var(--space-2); }
+/* Page and panel rhythm, shared by every screen: pages own their outer padding, panels their inner one. */
+.page { padding: var(--space-5); display: flex; flex-direction: column; gap: var(--space-5); }
+.box { padding: var(--space-4); display: flex; flex-direction: column; gap: var(--space-3); min-width: 0; }
+.page p, .box p { margin: 0; }
+.check { display: inline-flex; align-items: center; gap: var(--space-2); cursor: pointer; }
 .grow { flex: 1; min-width: 0; }
 .chip {
   display: inline-flex; align-items: center; gap: 4px; height: 22px; padding: 0 8px; border-radius: 999px; font-size: 12px;

@@ -77,6 +77,8 @@ pub struct Settings {
     pub filter_auto: bool,
     /// Price-filter profiles (e.g. one per build), each with its own filters and tiers.
     pub filter_profiles: Vec<FilterProfile>,
+    /// Main window zoom (1.0 = 100%); 0 = automatic by screen width.
+    pub ui_scale: f64,
 }
 
 /// A set of the user's filters that share one price-tier setup.
@@ -387,6 +389,7 @@ impl Default for Settings {
             currency_display: "adaptive".into(),
             filter_auto: false,
             filter_profiles: vec![FilterProfile::default()],
+            ui_scale: 0.0,
         }
     }
 }

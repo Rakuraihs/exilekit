@@ -69,13 +69,13 @@
 </div>
 
 <style>
-  .page { padding: 22px 26px; display: flex; flex-direction: column; gap: 18px; }
+
   .tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 12px; }
   .tile { height: auto; display: block; text-align: left; padding: 16px; white-space: normal; transition: transform 0.18s var(--ease), border-color 0.18s, box-shadow 0.18s; }
   .tile:hover { transform: translateY(-2px); border-color: var(--gold); box-shadow: var(--shadow); }
   .tile p { margin: 8px 0 0; font-size: 13px; line-height: 1.45; }
   .cols { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
-  .box { padding: 14px; display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+
   .box h3 { margin-bottom: 6px; }
   .line { display: flex; align-items: center; gap: 8px; height: 34px; width: 100%; padding: 0 6px; font-size: 13px; text-align: left; }
   .name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

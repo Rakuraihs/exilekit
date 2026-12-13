@@ -54,7 +54,7 @@
 </div>
 
 <style>
-  .page { padding: 22px 26px; display: flex; flex-direction: column; gap: 14px; height: 100%; }
+  .page { height: 100%; }
   .seg { display: flex; }
   .seg button { border-radius: 0; }
   .seg button:first-child { border-radius: 6px 0 0 6px; }
@@ -62,7 +62,7 @@
   .seg .on { background: linear-gradient(#a27b35, #7a5a22); color: #160f06; border-color: #8c6a2e; }
   .note { margin: 0; font-size: 12px; }
   .cols { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; flex: 1; min-height: 0; }
-  .box { padding: 14px; overflow: auto; display: flex; flex-direction: column; gap: 2px; }
+  .box { overflow: auto; }
   .box h2 { margin-bottom: 8px; }
   .line { display: flex; align-items: center; gap: 10px; padding: 4px 4px; border-bottom: 1px solid #241a10; font-size: 13px; }
   .name { overflow: hidden; } .name div { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

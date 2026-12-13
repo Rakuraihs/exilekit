@@ -44,7 +44,7 @@
 </div>
 
 <style>
-  .page { padding: 22px 26px; display: flex; flex-direction: column; gap: 14px; }
+
   p { margin: 0; font-size: 13px; }
   .gold { color: var(--gold2); }
   select, input { height: 28px; }
