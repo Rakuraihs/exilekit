@@ -90,3 +90,6 @@ export function roll(m: Mod): Roll | null {
   const text = parts.map((p) => `${p.v} of ${p.lo === p.hi ? p.lo : `${p.lo}–${p.hi}`}`).join(', ');
   return { pct, out: above ? 'above' : below ? 'below' : null, text };
 }
+
+/** A mod's text with its numbers as '#', for remembering a mod at any value (like the trade site's stat ids). */
+export const modKey = (text: string) => text.replace(/[+-]?\d+(?:\.\d+)?/g, '#').toLowerCase().trim();

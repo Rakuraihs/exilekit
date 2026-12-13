@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { roll } from './format';
+import { modKey, roll } from './format';
 
 const mod = (values: number[], ranges: ([number, number] | null)[]) => ({ text: '', kind: 'explicit', values, ranges, tier: null, affix: null });
 
@@ -11,5 +11,12 @@ describe('roll', () => {
     expect(roll(mod([1.1], [[1, 1]]))).toMatchObject({ out: 'above', text: '1.1 of 1' });
     expect(roll(mod([1], [[1, 1]]))).toBeNull(); // fixed value, nothing to rate
     expect(roll(mod([64], [null]))).toBeNull(); // plain copy: no ranges
+  });
+});
+
+describe('modKey', () => {
+  it('ignores the numbers so a mod matches at any value', () => {
+    expect(modKey('Monsters deal 35% extra Damage as Fire')).toBe(modKey('Monsters deal 20% extra Damage as Fire'));
+    expect(modKey('+1.5 metres to range')).toBe('# metres to range');
   });
 });
