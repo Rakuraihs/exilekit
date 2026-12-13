@@ -8,6 +8,7 @@ mod input;
 mod item;
 mod settings;
 mod trade;
+mod whisper;
 
 use econ::{Econ, EconItem, Rates, Snapshot};
 use item::Item;
@@ -112,6 +113,78 @@ fn now() -> i64 {
         .duration_since(UNIX_EPOCH)
         .map(|d| d.as_secs() as i64)
         .unwrap_or(0)
+}
+
+/// Show a window without taking focus from the game (a fullscreen game would minimise otherwise).
+fn show_no_activate(w: &tauri::WebviewWindow) {
+    #[cfg(windows)]
+    if let Ok(h) = w.hwnd() {
+        use windows_sys::Win32::UI::WindowsAndMessaging::{ShowWindow, SW_SHOWNOACTIVATE};
+        unsafe { ShowWindow(h.0 as _, SW_SHOWNOACTIVATE) };
+        return;
+    }
+    let _ = w.show();
+}
+
+/// The whisper sound: the game's own alert sound 2, decoded once from the install.
+fn whisper_sound() {
+    #[cfg(windows)]
+    {
+        use windows_sys::Win32::Media::Audio::{PlaySoundW, SND_ASYNC, SND_MEMORY, SND_NODEFAULT};
+        static WAV: std::sync::OnceLock<Option<Vec<u8>>> = std::sync::OnceLock::new();
+        let wav = WAV.get_or_init(|| {
+            let bank = std::fs::read(gamesound::bank_path()?).ok()?;
+            gamesound::alert_wav(&bank, 2).ok()
+        });
+        // SND_MEMORY plays from the static buffer, which lives for the whole run. No game install = no sound.
+        if let Some(b) = wav {
+            unsafe {
+                PlaySoundW(
+                    b.as_ptr() as _,
+                    std::ptr::null_mut(),
+                    SND_MEMORY | SND_ASYNC | SND_NODEFAULT,
+                );
+            }
+        }
+    }
+}
+
+/// A buy whisper arrived: put the overlay where it was left (or top centre) and hand it the whisper.
+fn on_whisper(app: &AppHandle, wh: whisper::Whisper) {
+    let Some(w) = app.get_webview_window("whisper") else {
+        return;
+    };
+    if !w.is_visible().unwrap_or(false) {
+        let pos = settings(app).whisper_pos.or_else(|| {
+            let m = w.primary_monitor().ok()??;
+            let size = w.outer_size().ok()?;
+            Some((
+                m.position().x + (m.size().width as i32 - size.width as i32) / 2,
+                m.position().y + 80,
+            ))
+        });
+        if let Some((x, y)) = pos {
+            let _ = w.set_position(PhysicalPosition::new(x, y));
+        }
+        show_no_activate(&w);
+    }
+    let _ = w.emit_to("whisper", "whisper", wh);
+    whisper_sound();
+}
+
+#[tauri::command]
+fn hide_whisper(app: AppHandle) {
+    if let Some(w) = app.get_webview_window("whisper") {
+        let _ = w.hide();
+    }
+}
+
+/// Where the game's log is, for the Settings page ("" when the game folder isn't found).
+#[tauri::command]
+fn whisper_log() -> String {
+    whisper::log_path()
+        .map(|p| p.display().to_string())
+        .unwrap_or_default()
 }
 
 fn settings(app: &AppHandle) -> Settings {
@@ -1000,6 +1073,46 @@ fn main() {
                 _ => {}
             });
 
+            let whisper_w = WebviewWindowBuilder::new(
+                app,
+                "whisper",
+                WebviewUrl::App("index.html#/whisper".into()),
+            )
+            .title("ExileKit trade whispers")
+            .decorations(false)
+            .always_on_top(true)
+            .skip_taskbar(true)
+            .resizable(false)
+            .inner_size(380.0, 150.0)
+            .visible(false)
+            .focused(false)
+            .build()?;
+            let h4 = handle.clone();
+            whisper_w.on_window_event(move |e| {
+                if let WindowEvent::Moved(p) = e {
+                    let changed = {
+                        let st = h4.state::<AppState>();
+                        let mut s = st.settings.lock().unwrap();
+                        let c = s.whisper_pos != Some((p.x, p.y));
+                        if c {
+                            s.whisper_pos = Some((p.x, p.y));
+                        }
+                        c
+                    };
+                    if changed {
+                        persist(&h4);
+                    }
+                }
+            });
+            let h5 = handle.clone();
+            std::thread::spawn(move || {
+                let h6 = h5.clone();
+                whisper::watch(
+                    move |w| on_whisper(&h6, w),
+                    move || settings(&h5).whisper_alerts,
+                )
+            });
+
             let show = MenuItem::with_id(app, "show", "Show ExileKit", true, None::<&str>)?;
             let quit = MenuItem::with_id(app, "quit", "Quit", true, None::<&str>)?;
             let menu = Menu::with_items(app, &[&show, &quit])?;
@@ -1052,6 +1165,8 @@ fn main() {
             create_filter,
             hotkeys_state,
             check_update,
+            hide_whisper,
+            whisper_log,
             app_info
         ])
         .run(tauri::generate_context!())

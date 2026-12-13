@@ -7,6 +7,8 @@
   let tab = $state<'shortcuts' | 'general' | 'about'>('shortcuts');
   let actions = $state<ActionInfo[]>([]);
   let info = $state<{ version: string; changelog: string } | null>(null);
+  let whisperLog = $state('');
+  api.whisperLog().then((p) => (whisperLog = p)).catch(() => {});
   let update = $state<UpdateInfo | null>(null);
   let updateError = $state('');
   let checking = $state(false);
@@ -120,6 +122,8 @@
       <label class="check"><input type="checkbox" checked={s.hotkeys_only_in_game} onchange={(e) => saveSettings({ hotkeys_only_in_game: e.currentTarget.checked })} /> Hotkeys only while the game or ExileKit is focused</label>
       <label class="check"><input type="checkbox" checked={s.restore_clipboard} onchange={(e) => saveSettings({ restore_clipboard: e.currentTarget.checked })} /> Restore my clipboard after a price check</label>
       <label class="check"><input type="checkbox" checked={s.close_to_tray} onchange={(e) => saveSettings({ close_to_tray: e.currentTarget.checked })} /> Closing the window keeps ExileKit in the tray</label>
+      <label class="check"><input type="checkbox" checked={s.whisper_alerts} onchange={(e) => saveSettings({ whisper_alerts: e.currentTarget.checked })} /> Trade whisper alerts: a small window and a sound when someone whispers to buy from you</label>
+      {#if s.whisper_alerts}<p class="faint hint">{whisperLog ? `Reading ${whisperLog} (read only; ExileKit never types in game). Drag the window where you want it.` : "Path of Exile 2's log (logs\\Client.txt) wasn't found in a Steam library or the standalone folder."}</p>{/if}
     </div>
   {:else}
     <div class="panel box">

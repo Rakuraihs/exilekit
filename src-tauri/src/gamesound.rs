@@ -16,9 +16,16 @@ const RATES: [u32; 10] = [
     0, 8000, 11000, 11025, 16000, 22050, 24000, 32000, 44100, 48000,
 ];
 
-/// The alert-sound bank in the game folder: Steam libraries first, then the standalone client's usual place.
+/// The alert-sound bank in the game folder.
 pub fn bank_path() -> Option<PathBuf> {
-    let rel = "Path of Exile 2/FMOD/Desktop/Four_ItemFilter.bank";
+    game_install()
+        .map(|d| d.join("FMOD/Desktop/Four_ItemFilter.bank"))
+        .filter(|p| p.is_file())
+}
+
+/// The game's install folder: Steam libraries first, then the standalone client's usual place.
+pub fn game_install() -> Option<PathBuf> {
+    let rel = "Path of Exile 2";
     let steam = PathBuf::from(r"C:\Program Files (x86)\Steam\steamapps");
     let mut roots = vec![steam.join("common")];
     if let Ok(vdf) = std::fs::read_to_string(steam.join("libraryfolders.vdf")) {
@@ -32,7 +39,16 @@ pub fn bank_path() -> Option<PathBuf> {
         }
     }
     roots.push(PathBuf::from(r"C:\Program Files (x86)\Grinding Gear Games"));
-    roots.into_iter().map(|r| r.join(rel)).find(|p| p.is_file())
+    roots.into_iter().map(|r| r.join(rel)).find(|p| {
+        [
+            "PathOfExileSteam.exe",
+            "PathOfExile_x64Steam.exe",
+            "PathOfExile.exe",
+            "PathOfExile_x64.exe",
+        ]
+        .iter()
+        .any(|e| p.join(e).is_file())
+    })
 }
 
 struct Sample<'a> {
