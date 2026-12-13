@@ -1,8 +1,17 @@
 <script lang="ts">
-  import { win } from '../lib/api';
+  import { onMount } from 'svelte';
+  import { api, win } from '../lib/api';
   import { app, loadEcon, saveSettings } from '../lib/store.svelte';
   import { ago } from '../lib/format';
   const act = async (f: 'minimize' | 'toggleMaximize' | 'close') => (await win())?.[f]();
+  // One check per start; the button installs the signed release and restarts ExileKit.
+  let newer = $state<string | null>(null);
+  let installing = $state(false);
+  onMount(() => { api.checkUpdate().then((u) => (newer = u.newer ? u.latest : null)).catch(() => {}); });
+  async function install() {
+    installing = true;
+    try { await api.installUpdate(); } catch (e) { installing = false; alert(String(e)); }
+  }
 </script>
 
 <header data-tauri-drag-region>
@@ -24,6 +33,9 @@
     <button class="ghost sm" onclick={() => loadEcon(true)} disabled={app.econLoading} title="Reload prices">
       {app.econLoading ? 'Updating…' : app.econ ? `Prices ${ago(app.econ.snapshot.updatedAt)}` : 'Load prices'}
     </button>
+    {#if newer}
+      <button class="primary sm" onclick={install} disabled={installing} title="Download, install and restart ExileKit">{installing ? 'Updating…' : `Update to ${newer}`}</button>
+    {/if}
     <span class="dot" class:on={app.hotkeysOn} title={app.hotkeysOn ? 'Hotkeys active' : 'Hotkeys wait for the game window'}></span>
   </div>
   <div class="win">
