@@ -18,7 +18,7 @@ use std::collections::HashMap;
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
-use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
+use std::time::{Duration, SystemTime, UNIX_EPOCH};
 use tauri::menu::{Menu, MenuItem};
 use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
 use tauri::{
@@ -47,7 +47,6 @@ struct AppState {
     hotkeys_on: AtomicBool,
     hotkeys_disabled: bool,
     recent: Mutex<Vec<PriceResult>>,
-    popup_shown_at: Mutex<Option<Instant>>,
     /// Pinned popup windows ("pin-N") and the price result each one shows.
     pins: Mutex<HashMap<String, serde_json::Value>>,
     pin_seq: std::sync::atomic::AtomicU32,
@@ -446,36 +445,37 @@ fn show_popup(app: &AppHandle) {
         }
     };
     let _ = w.set_position(PhysicalPosition::new(x, y));
-    *app.state::<AppState>().popup_shown_at.lock().unwrap() = Some(Instant::now());
     // Shown without taking focus: the game keeps it (taking it made the game fight back and the popup close at
-    // once on some PCs). It closes on a click outside it (watch_popup_clicks), its close button or Esc once clicked.
+    // once). It stays until its close button (or Esc once clicked into); the next price check reuses it.
     show_no_activate(&w);
 }
 
-/// Hides the price popup when a mouse button goes down outside it: the game keeps focus, so the popup can't rely on
-/// losing focus to close. Reads the button state only; the click still reaches the game.
-fn watch_popup_clicks(app: AppHandle) {
-    std::thread::spawn(move || {
-        let mut was_down = false;
-        loop {
-            std::thread::sleep(Duration::from_millis(30));
-            let Some(w) = app.get_webview_window("popup") else {
-                continue;
-            };
-            let down = input::mouse_down();
-            let pressed = down && !was_down;
-            was_down = down;
-            if !pressed || !win_visible(&w) {
-                continue;
-            }
-            let (Ok(p), Ok(z)) = (w.outer_position(), w.outer_size()) else {
-                continue;
-            };
-            let (x, y) = input::cursor();
-            let inside =
-                x >= p.x && x < p.x + z.width as i32 && y >= p.y && y < p.y + z.height as i32;
-            if !inside {
-                hide_win(&w);
+/// Keeps the overlay windows (price popup, pinned popups, whisper) above other always-on-top windows such as
+/// Discord's overlay, which put themselves on top too. Re-asserted every 500 ms while shown, without taking focus.
+fn keep_on_top(app: AppHandle) {
+    std::thread::spawn(move || loop {
+        std::thread::sleep(Duration::from_millis(500));
+        #[cfg(windows)]
+        for (label, w) in app.webview_windows() {
+            if (label == "popup" || label == "whisper" || label.starts_with("pin-"))
+                && win_visible(&w)
+            {
+                if let Ok(h) = w.hwnd() {
+                    use windows_sys::Win32::UI::WindowsAndMessaging::{
+                        SetWindowPos, HWND_TOPMOST, SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE,
+                    };
+                    unsafe {
+                        SetWindowPos(
+                            h.0 as _,
+                            HWND_TOPMOST,
+                            0,
+                            0,
+                            0,
+                            0,
+                            SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE,
+                        )
+                    };
+                }
             }
         }
     });
@@ -1084,7 +1084,6 @@ fn main() {
                 hotkeys_on: AtomicBool::new(false),
                 hotkeys_disabled: std::env::var("EXILEKIT_NO_HOTKEYS").is_ok(),
                 recent: Mutex::new(Vec::new()),
-                popup_shown_at: Mutex::new(None),
                 pins: Mutex::new(HashMap::new()),
                 pin_seq: std::sync::atomic::AtomicU32::new(1),
                 filter_status: Mutex::new(None),
@@ -1132,21 +1131,8 @@ fn main() {
             .focused(false)
             .build()?;
             let h3 = handle.clone();
-            popup.on_window_event(move |e| match e {
-                WindowEvent::Focused(false) => {
-                    let st = h3.state::<AppState>();
-                    let recent = st
-                        .popup_shown_at
-                        .lock()
-                        .unwrap()
-                        .is_some_and(|t| t.elapsed() < Duration::from_millis(400));
-                    if !recent {
-                        if let Some(w) = h3.get_webview_window("popup") {
-                            hide_win(&w);
-                        }
-                    }
-                }
-                WindowEvent::Moved(p) => {
+            popup.on_window_event(move |e| {
+                if let WindowEvent::Moved(p) = e {
                     let changed = {
                         let st = h3.state::<AppState>();
                         let mut s = st.settings.lock().unwrap();
@@ -1160,7 +1146,6 @@ fn main() {
                         persist(&h3);
                     }
                 }
-                _ => {}
             });
 
             let whisper_w = WebviewWindowBuilder::new(
@@ -1230,7 +1215,7 @@ fn main() {
 
             rebuild_shortcuts(&handle);
             watch_focus(handle.clone());
-            watch_popup_clicks(handle.clone());
+            keep_on_top(handle.clone());
             refresh_loop(handle);
             Ok(())
         })
