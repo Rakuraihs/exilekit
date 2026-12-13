@@ -1,4 +1,4 @@
-import type { Category, EconItem, Item, Mod, Rates } from './types';
+import type { Category, EconItem, Guide, Item, Mod, Rates, Skill, Stage } from './types';
 
 /** Price in Divine Orbs -> readable "1.25 div" / "37 ex" / "0.42 ex". */
 export function price(div: number | null | undefined, rates: Rates, mode = 'adaptive'): string {
@@ -136,4 +136,28 @@ export function compare(next: Item, mine: Item): Diff[] {
     .map((label) => ({ label, next: a.get(label) ?? null, mine: b.get(label) ?? null, delta: (a.get(label) ?? 0) - (b.get(label) ?? 0) }))
     .filter((d) => Math.abs(d.delta) > 1e-9)
     .sort((x, y) => Math.abs(y.delta) - Math.abs(x.delta));
+}
+
+/** The guide stage for a level (the last one that has started), and the one after it. */
+export function stageAt(g: Guide, level: number): { cur: Stage | null; next: Stage | null } {
+  let i = -1;
+  g.stages.forEach((s, j) => { if (s.from <= level) i = j; });
+  return { cur: g.stages[i] ?? null, next: g.stages[i + 1] ?? null };
+}
+
+/** What changes from one stage to the next: new skills, dropped skills, and support swaps on kept skills. */
+export function stageDiff(a: Stage, b: Stage) {
+  const old = new Map(a.skills.map((s) => [s.gem, s]));
+  const neu = new Set(b.skills.map((s) => s.gem));
+  return {
+    added: b.skills.filter((s) => !old.has(s.gem)),
+    dropped: a.skills.filter((s) => !neu.has(s.gem)).map((s) => s.gem),
+    changed: b.skills.flatMap((s): { gem: string; add: string[]; drop: string[] }[] => {
+      const o: Skill | undefined = old.get(s.gem);
+      if (!o) return [];
+      const add = s.supports.filter((x) => !o.supports.includes(x)), drop = o.supports.filter((x) => !s.supports.includes(x));
+      return add.length || drop.length ? [{ gem: s.gem, add, drop }] : [];
+    }),
+    passives: b.passives - a.passives,
+  };
 }

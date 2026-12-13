@@ -47,6 +47,12 @@ pub const ACTIONS: &[(&str, &str, &str, &str)] = &[
     ),
     ("movers", "Open Market Movers", "Market Movers", ""),
     (
+        "leveling",
+        "Show / hide the leveling helper",
+        "Leveling",
+        "Ctrl+Alt+L",
+    ),
+    (
         "show_app",
         "Show / hide ExileKit",
         "General",
@@ -88,6 +94,12 @@ pub struct Settings {
     pub whisper_alerts: bool,
     /// Where the whisper overlay was last moved to; None = top centre of the main screen.
     pub whisper_pos: Option<(i32, i32)>,
+    /// Leveling helper: pop up on level-up; the guide (its link) to follow, "" = the newest build file's guide.
+    pub level_overlay: bool,
+    pub level_guide: String,
+    /// The character to follow (party members level up in the same log); "" = whoever levelled last.
+    pub level_char: String,
+    pub level_pos: Option<(i32, i32)>,
 }
 
 /// A set of the user's filters that share one price-tier setup.
@@ -403,6 +415,10 @@ impl Default for Settings {
             my_items: BTreeMap::new(),
             whisper_alerts: true,
             whisper_pos: None,
+            level_overlay: true,
+            level_guide: String::new(),
+            level_char: String::new(),
+            level_pos: None,
         }
     }
 }
