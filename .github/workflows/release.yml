@@ -51,6 +51,10 @@ jobs:
         with: { workspaces: src-tauri }
       - run: cargo test --manifest-path src-tauri/Cargo.toml
       - run: npx tauri build
+        env:
+          # Signs the installer for one-click updates (public key in tauri.conf.json).
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
       - name: Collect files
         shell: bash
         run: |
@@ -60,6 +64,16 @@ jobs:
           cp README.md LICENSE pkg/ExileKit/
           (cd pkg && 7z a -tzip "../out/ExileKit_${V}_portable.zip" ExileKit > /dev/null)
           cp src-tauri/target/release/bundle/nsis/*.exe out/
+          # latest.json: what the app's updater reads from releases/latest (version, notes, signed installer).
+          setup=$(cd out && ls *-setup.exe)
+          node -e '
+            const fs = require("fs"), [v, setup, sig] = process.argv.slice(1);
+            fs.writeFileSync("out/latest.json", JSON.stringify({
+              version: v, notes: fs.readFileSync("notes.md", "utf8"), pub_date: new Date().toISOString(),
+              platforms: { "windows-x86_64": { signature: fs.readFileSync(sig, "utf8").trim(),
+                url: `https://github.com/${process.env.GITHUB_REPOSITORY}/releases/download/v${v}/${setup}` } },
+            }, null, 2));
+          ' "$V" "$setup" "src-tauri/target/release/bundle/nsis/$setup.sig"
           ls -l out
       - if: env.PUBLISH != 'true'
         uses: actions/upload-artifact@v4

@@ -54,5 +54,6 @@ export const api = {
   createFilter: (name: string, copyFrom: string | null) => call<string>('create_filter', { name, copyFrom }),
   hotkeysOn: () => call<boolean>('hotkeys_state'),
   checkUpdate: () => call<UpdateInfo>('check_update'),
+  installUpdate: () => call<void>('install_update'),
   appInfo: () => call<{ version: string; changelog: string }>('app_info'),
 };
