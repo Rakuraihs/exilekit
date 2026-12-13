@@ -58,6 +58,11 @@ Download the latest version from [Releases](https://github.com/Rakuraihs/exileki
 Windows may warn that the app is from an unknown publisher (it isn't code-signed yet): choose "More info" and then
 "Run anyway". ExileKit also tells you inside the app when a newer version is out.
 
+Every version stays on the [Releases](https://github.com/Rakuraihs/exilekit/releases) page with its own downloads and
+its list of changes (the same list is in [CHANGELOG.md](CHANGELOG.md) and in the app under Settings, About). If a new
+version gives you trouble, download the previous one's zip and run it: your settings carry over, except options that
+only the newer version has.
+
 A release is published automatically when a change that raises the version (with its section in
 [CHANGELOG.md](CHANGELOG.md)) is merged into `main`; the release notes are that section.
 
