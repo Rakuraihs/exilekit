@@ -4,6 +4,14 @@ All notable changes to ExileKit. Format: [Keep a Changelog](https://keepachangel
 
 ## [Unreleased]
 
+## [0.2.2] - 2026-12-13
+
+### Fixed
+- Settings: clicking next to a setting no longer changes it. Before, a click on a setting's name, its grey help text or
+  the empty space to the right of a checkbox opened that dropdown or ticked that box (checkboxes on the Loot Filter
+  page too).
+- Settings, General: the form now uses the full width of the window instead of stopping at a fixed width.
+
 ## [0.2.1] - 2026-12-13
 
 ### Added
