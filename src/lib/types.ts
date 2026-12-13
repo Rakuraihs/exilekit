@@ -38,7 +38,6 @@ export interface Settings {
   watch: string[]; alerts: Alert[]; saved_searches: SavedSearch[]; currency_display: string;
   filter_auto: boolean; filter_profiles: FilterProfile[]; ui_scale: number; waystone_bad: string[]; my_items: Record<string, Item[]>;
   whisper_alerts: boolean; whisper_pos: [number, number] | null;
-  level_overlay: boolean; level_guide: string; level_char: string; level_pos: [number, number] | null;
 }
 export interface ActionInfo { id: string; label: string; screen: string; default: string; current: string; error: string | null }
 export interface Series { times: number[]; values: (number | null)[] }
@@ -55,8 +54,4 @@ export interface Tier {
   beam: string; beam_temp: boolean; icon_size: number; icon_color: string; icon_shape: string;
 }
 export interface FilterEntry { base: string; kind: 'stack' | 'gem' | 'unique'; level: number | null; name: string; ex: number; category: string }
-export interface Skill { gem: string; supports: string[] }
-export interface Stage { label: string; from: number; to: number | null; passives: number; skills: Skill[] }
-export interface Guide { key: string; title: string; author: string; link: string; modified: number; stages: Stage[] }
-export interface LevelInfo { level: [string, number] | null; guides: Guide[]; dir: string }
 export interface Whisper { from: string; item: string; price: string; league: string; tab: string | null; left: number | null; top: number | null; note: string }
