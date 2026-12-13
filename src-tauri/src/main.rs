@@ -126,6 +126,28 @@ fn show_no_activate(w: &tauri::WebviewWindow) {
     let _ = w.show();
 }
 
+/// A window shown with `show_no_activate` bypasses Tauri's own visibility state, so Tauri's `hide()` and
+/// `is_visible()` would think it is already hidden (the popup then could not be closed). Those windows are hidden
+/// and checked the same raw way.
+fn hide_win(w: &tauri::WebviewWindow) {
+    #[cfg(windows)]
+    if let Ok(h) = w.hwnd() {
+        use windows_sys::Win32::UI::WindowsAndMessaging::{ShowWindow, SW_HIDE};
+        unsafe { ShowWindow(h.0 as _, SW_HIDE) };
+        return;
+    }
+    let _ = w.hide();
+}
+
+fn win_visible(w: &tauri::WebviewWindow) -> bool {
+    #[cfg(windows)]
+    if let Ok(h) = w.hwnd() {
+        use windows_sys::Win32::UI::WindowsAndMessaging::IsWindowVisible;
+        return unsafe { IsWindowVisible(h.0 as _) } != 0;
+    }
+    w.is_visible().unwrap_or(false)
+}
+
 /// The whisper sound: the game's own alert sound 2, decoded once from the install.
 fn whisper_sound() {
     #[cfg(windows)]
@@ -154,7 +176,7 @@ fn on_whisper(app: &AppHandle, wh: whisper::Whisper) {
     let Some(w) = app.get_webview_window("whisper") else {
         return;
     };
-    if !w.is_visible().unwrap_or(false) {
+    if !win_visible(&w) {
         let pos = settings(app).whisper_pos.or_else(|| {
             let m = w.primary_monitor().ok()??;
             let size = w.outer_size().ok()?;
@@ -189,7 +211,7 @@ fn set_autostart(app: AppHandle, on: bool) -> Result<(), String> {
 #[tauri::command]
 fn hide_whisper(app: AppHandle) {
     if let Some(w) = app.get_webview_window("whisper") {
-        let _ = w.hide();
+        hide_win(&w);
     }
 }
 
@@ -443,7 +465,7 @@ fn watch_popup_clicks(app: AppHandle) {
             let down = input::mouse_down();
             let pressed = down && !was_down;
             was_down = down;
-            if !pressed || !w.is_visible().unwrap_or(false) {
+            if !pressed || !win_visible(&w) {
                 continue;
             }
             let (Ok(p), Ok(z)) = (w.outer_position(), w.outer_size()) else {
@@ -453,7 +475,7 @@ fn watch_popup_clicks(app: AppHandle) {
             let inside =
                 x >= p.x && x < p.x + z.width as i32 && y >= p.y && y < p.y + z.height as i32;
             if !inside {
-                let _ = w.hide();
+                hide_win(&w);
             }
         }
     });
@@ -927,7 +949,7 @@ async fn pin_popup(app: AppHandle, result: serde_json::Value) -> Result<(), Stri
         }
     });
     let _ = w.show();
-    let _ = live.hide();
+    hide_win(&live);
     Ok(())
 }
 
@@ -942,7 +964,7 @@ fn pinned_result(
 #[tauri::command]
 fn hide_popup(app: AppHandle) {
     if let Some(w) = app.get_webview_window("popup") {
-        let _ = w.hide();
+        hide_win(&w);
     }
 }
 
@@ -1089,7 +1111,7 @@ fn main() {
                     if settings(&h2).close_to_tray {
                         api.prevent_close();
                         if let Some(w) = h2.get_webview_window("main") {
-                            let _ = w.hide();
+                            hide_win(&w);
                         }
                     }
                 }
@@ -1120,7 +1142,7 @@ fn main() {
                         .is_some_and(|t| t.elapsed() < Duration::from_millis(400));
                     if !recent {
                         if let Some(w) = h3.get_webview_window("popup") {
-                            let _ = w.hide();
+                            hide_win(&w);
                         }
                     }
                 }
