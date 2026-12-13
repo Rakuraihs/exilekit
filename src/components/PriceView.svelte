@@ -2,7 +2,7 @@
   import { untrack } from 'svelte';
   import { api } from '../lib/api';
   import { forecast, type Forecast } from '../lib/forecast';
-  import { ago, alt, median, modKey, num, pct, price, roll, toDiv } from '../lib/format';
+  import { ago, alt, compare, median, modKey, num, pct, price, roll, slotName, slotOf, toDiv } from '../lib/format';
   import { app, category, saveSettings, toggleWatch, uid } from '../lib/store.svelte';
   import type { PriceResult, SearchSpec, TradeResult } from '../lib/types';
   import CurrencyPairs from './CurrencyPairs.svelte';
@@ -25,6 +25,28 @@
   const rates = $derived(result.rates.exalted ? result.rates : (app.econ?.snapshot.rates ?? { exalted: 1, chaos: 1 }));
   const hit = $derived(result.ninja[0] ?? null);
   const mode = $derived(app.settings?.currency_display ?? 'adaptive');
+  // Upgrade compare: your remembered item for this slot (rings: two, pick which one).
+  const slot = $derived(slotOf(it));
+  const mine = $derived(slot ? (app.settings?.my_items?.[slot] ?? []) : []);
+  let mineIdx = $state(0);
+  const same = (a: typeof it, b: typeof it) => a.name === b.name && a.base === b.base && JSON.stringify(a.mods) === JSON.stringify(b.mods);
+  const isMine = $derived(mine.some((m) => same(m, it)));
+  const against = $derived(mine[Math.min(mineIdx, mine.length - 1)] ?? null);
+  const diffs = $derived(against && !isMine ? compare(it, against) : []);
+  function markMine() {
+    if (!slot || !app.settings) return;
+    const keep = slot === 'Rings' ? 2 : 1;
+    const list = [...mine];
+    if (list.length >= keep) list.splice(Math.min(mineIdx, list.length - 1), 1);
+    list.push($state.snapshot(it) as typeof it);
+    saveSettings({ my_items: { ...app.settings.my_items, [slot]: list } });
+  }
+  function forgetMine() {
+    if (!slot || !app.settings) return;
+    saveSettings({ my_items: { ...app.settings.my_items, [slot]: mine.filter((m) => !same(m, it)) } });
+  }
+  const fmt = (v: number | null) => (v == null ? '—' : Math.abs(v) >= 100 ? v.toFixed(0) : +v.toFixed(1) + '');
+
   // Waystone check: mods the user marked bad (remembered at any value) flag every later waystone.
   const isWaystone = $derived(it.class.includes('Waystone'));
   const bad = $derived(new Set(app.settings?.waystone_bad ?? []));
@@ -224,6 +246,29 @@
     </div>
   {/if}
 
+  {#if slot && !it.unidentified}
+    <div class="panel cmp">
+      {#if isMine}
+        <div class="row"><span class="grow up">✓ This is your {slotName(slot)}</span><button class="sm" onclick={forgetMine}>Forget</button></div>
+      {:else if against}
+        {@const better = diffs.filter((d) => d.delta > 0).length}
+        {@const worse = diffs.filter((d) => d.delta < 0).length}
+        <div class="row">
+          <span class="grow"><b>vs your {slotName(slot)}</b> <span class="faint">{against.name}</span></span>
+          {#if mine.length > 1}{#each mine as _, i (i)}<button class="sm" class:on={mineIdx === i} onclick={() => (mineIdx = i)}>Ring {i + 1}</button>{/each}{/if}
+        </div>
+        <div class="faint">▲ {better} more · ▼ {worse} less <span class="muted">(stat by stat; you judge what matters)</span></div>
+        {#each diffs.slice(0, 8) as d (d.label)}
+          <div class="drow"><span class="grow">{d.label}</span><span class="muted">{fmt(d.next)} vs {fmt(d.mine)}</span><b class={d.delta > 0 ? 'up' : 'down'}>{d.delta > 0 ? '+' : ''}{fmt(d.delta)}</b></div>
+        {/each}
+        {#if diffs.length > 8}<div class="faint">+{diffs.length - 8} smaller differences</div>{/if}
+        <div class="row"><button class="sm" onclick={markMine}>Use this as mine{mine.length > 1 ? ` (replaces Ring ${Math.min(mineIdx, mine.length - 1) + 1})` : ''}</button></div>
+      {:else}
+        <div class="row"><span class="grow muted">Wearing this? Mark it, and other items for this slot are compared with it.</span><button class="sm" onclick={markMine}>This is mine</button></div>
+      {/if}
+    </div>
+  {/if}
+
   {#if !compact && it.mods.length}
     <div class="panel mods">
       {#each it.mods as m, i (i)}
@@ -247,6 +292,11 @@
   .roll.below { color: var(--down); font-weight: 600; }
   .bar { width: 36px; height: 5px; border-radius: 3px; background: #2a2016; overflow: hidden; display: inline-block; }
   .bar span { display: block; height: 100%; background: var(--gold2); }
+  .cmp { display: flex; flex-direction: column; gap: 4px; font-size: 13px; }
+  .cmp .on { border-color: var(--gold); color: var(--gold2); }
+  .drow { display: flex; gap: 8px; align-items: center; }
+  .drow b { min-width: 48px; text-align: right; }
+  .up { color: var(--up); } .down { color: var(--down); }
   .way { display: flex; flex-direction: column; gap: 4px; border-color: #2f5a36; }
   .way.danger { border-color: #7a2a1e; }
   .verdict { font-weight: 700; color: var(--up); margin-bottom: 4px; }

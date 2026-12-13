@@ -81,6 +81,9 @@ pub struct Settings {
     pub ui_scale: f64,
     /// Waystone mods the user marked as bad for their build, by mod text with numbers as '#'.
     pub waystone_bad: Vec<String>,
+    /// The user's own gear for upgrade compare, by slot ("Weapon", "Helmets", "Rings", ...); rings keep two.
+    #[serde(deserialize_with = "lenient_items")]
+    pub my_items: BTreeMap<String, Vec<crate::item::Item>>,
     /// Show a small overlay (and a sound) when someone whispers to buy from you; read from the game's Client.txt.
     pub whisper_alerts: bool,
     /// Where the whisper overlay was last moved to; None = top centre of the main screen.
@@ -397,10 +400,32 @@ impl Default for Settings {
             filter_profiles: vec![FilterProfile::default()],
             ui_scale: 0.0,
             waystone_bad: Vec::new(),
+            my_items: BTreeMap::new(),
             whisper_alerts: true,
             whisper_pos: None,
         }
     }
+}
+
+/// A saved item that no longer parses is dropped on its own; it must never reset the whole settings file.
+fn lenient_items<'de, D: serde::Deserializer<'de>>(
+    d: D,
+) -> Result<BTreeMap<String, Vec<crate::item::Item>>, D::Error> {
+    let serde_json::Value::Object(raw) = serde_json::Value::deserialize(d)? else {
+        return Ok(BTreeMap::new());
+    };
+    Ok(raw
+        .into_iter()
+        .filter_map(|(k, v)| match v {
+            serde_json::Value::Array(v) => Some((
+                k,
+                v.into_iter()
+                    .filter_map(|i| serde_json::from_value(i).ok())
+                    .collect(),
+            )),
+            _ => None,
+        })
+        .collect())
 }
 
 impl Settings {
@@ -444,6 +469,12 @@ mod tests {
         let l = Settings::load(&p);
         assert_eq!(l.league, "Standard");
         assert_eq!(l.hotkeys["price_check"], "Ctrl+E");
+        // Saved gear from an older/newer version: missing fields default, an unreadable item is dropped alone.
+        std::fs::write(&p, r#"{"league":"Standard","my_items":{"Rings":[{"name":"Old Ring","mods":[{"text":"+1 to Life"}]},{"name":7},"x"],"Bad":5}}"#).unwrap();
+        let l = Settings::load(&p);
+        assert_eq!(l.league, "Standard");
+        assert_eq!(l.my_items["Rings"].len(), 1);
+        assert_eq!(l.my_items["Rings"][0].name, "Old Ring");
         std::fs::remove_dir_all(dir).unwrap();
     }
 }
