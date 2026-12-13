@@ -79,6 +79,8 @@ pub struct Settings {
     pub filter_profiles: Vec<FilterProfile>,
     /// Main window zoom (1.0 = 100%); 0 = automatic by screen width.
     pub ui_scale: f64,
+    /// Waystone mods the user marked as bad for their build, by mod text with numbers as '#'.
+    pub waystone_bad: Vec<String>,
 }
 
 /// A set of the user's filters that share one price-tier setup.
@@ -390,6 +392,7 @@ impl Default for Settings {
             filter_auto: false,
             filter_profiles: vec![FilterProfile::default()],
             ui_scale: 0.0,
+            waystone_bad: Vec::new(),
         }
     }
 }

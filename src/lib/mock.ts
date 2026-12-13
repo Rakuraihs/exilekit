@@ -44,7 +44,7 @@ const settings: Settings = {
   league: 'Conquerors of Wraeclast',
   hotkeys: { price_check: 'Ctrl+E', economy: 'Ctrl+CapsLock', trade_link: 'Ctrl+Alt+E', movers: '', show_app: 'Ctrl+Shift+Space' },
   trade_status: 'available', stat_min_pct: 90, popup_mode: 'cursor', popup_pos: null, restore_clipboard: true,
-  hotkeys_only_in_game: true, close_to_tray: true, watch: ['Currency/chaos'], alerts: [], saved_searches: [], currency_display: 'adaptive', ui_scale: 0,
+  hotkeys_only_in_game: true, close_to_tray: true, watch: ['Currency/chaos'], alerts: [], saved_searches: [], currency_display: 'adaptive', ui_scale: 0, waystone_bad: ['monsters deal #% extra damage as fire'],
   filter_auto: false,
   filter_profiles: [{ name: 'Melee', sources: ['Sunder Titan - Maps.filter'], skip: [], shapes: { Currency: 'Circle', Runes: 'Diamond', UniqueArmours: 'Star' }, tiers: [
     { name: 'Mirror tier', min: 50, unit: 'div', cat: '', font: 45, text: [255, 0, 0, 255], border: [255, 0, 0, 255], bg: [255, 255, 255, 255], sound: 6, volume: 300, custom_sound: '', beam: 'Red', beam_temp: false, icon_size: 0, icon_color: 'Red', icon_shape: 'Star' },
@@ -136,6 +136,22 @@ const sigil: PriceResult = {
   trade_error: null, checked_at: now,
 };
 
+// Preview only: a waystone (open #/popup/pin?waystone).
+const waystone: PriceResult = {
+  item: {
+    class: 'Waystones', rarity: 'Rare', name: 'Dread Expanse', base: 'Waystone (Tier 12)', stack: null, ilvl: 78, level: null, quality: null,
+    waystone_tier: 12, corrupted: false, unidentified: false,
+    props: { phys: null, ele: [], chaos: null, aps: null, crit: null, armour: null, evasion: null, es: null, block: null, spirit: null },
+    mods: [
+      { text: 'Monsters deal 35% extra Damage as Fire', kind: 'explicit', values: [35], tier: null, affix: 'prefix' },
+      { text: 'Monsters have 40% increased Critical Hit Chance', kind: 'explicit', values: [40], tier: null, affix: 'prefix' },
+      { text: 'Players have 30% less Recovery Rate of Life and Energy Shield', kind: 'explicit', values: [30], tier: null, affix: 'suffix' },
+      { text: 'Area has patches of Burning Ground', kind: 'explicit', values: [], tier: null, affix: 'suffix' },
+    ],
+  },
+  rates, ninja: [], spec: null, trade: null, trade_error: null, checked_at: now,
+};
+
 const mockSounds = new Map<string, ArrayBuffer>();
 export async function mock(cmd: string, args?: Record<string, unknown>): Promise<unknown> {
   await new Promise((r) => setTimeout(r, 120));
@@ -150,7 +166,7 @@ export async function mock(cmd: string, args?: Record<string, unknown>): Promise
     }
     case 'price_text':
     case 'recent_checks': return cmd === 'recent_checks' ? [sigil, rare] : rare;
-    case 'pinned_result': return sigil;
+    case 'pinned_result': return location.search.includes('waystone') ? waystone : sigil;
     case 'trade_search': return rare.trade;
     case 'hotkeys_state': return false;
     case 'check_update': return { current: '0.1.0', latest: '0.1.0', newer: false, url: '', notes: '' };
