@@ -4,6 +4,18 @@ All notable changes to ExileKit. Format: [Keep a Changelog](https://keepachangel
 
 ## [Unreleased]
 
+## [0.1.1] - 2026-12-13
+
+### Added
+- Roll check: every mod with a range shows where its roll sits (a bar and %), and corrupted values outside their
+  normal range are marked ▲ max+ or ▼ min−. Hover for the exact roll and range.
+- Uniques are also searched on the trade site with this copy's rolls and corruption, so the popup shows the poe.ninja
+  price of a typical copy next to what copies like yours are listed for. Only mods whose roll can differ are ticked.
+
+### Fixed
+- Trade search minimums keep decimals (+1.1 metres searched as 0 before). A corrupted roll above its normal range now
+  searches above that range.
+
 ## [0.1.0] - 2026-12-13
 
 ### Added

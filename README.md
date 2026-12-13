@@ -5,7 +5,8 @@ app (Rust + Tauri).
 
 - **Price check**: hover an item in game, press <kbd>Ctrl</kbd>+<kbd>E</kbd>. Currency, fragments, runes, gems,
   uniques and everything else poe.ninja tracks are priced instantly. Rares, magic and normal items are searched on the
-  official trade site using their mods, pDPS and item level, and you can edit every filter and search again.
+  official trade site using their mods, pDPS and item level, and you can edit every filter and search again. Uniques
+  are searched there too with their own rolls, and every mod shows how good its roll is (corrupted rolls included).
 - **Trend and forecast**: 24-hour and 7-day change, sparkline and a simple trend projection for the next 24 hours.
 - **Economy** (<kbd>Ctrl</kbd>+<kbd>CapsLock</kbd>): every category, search, sort, watchlist and an hourly price chart.
 - **Market movers**: biggest risers and fallers with a minimum-volume filter, so thin markets don't fool you.

@@ -96,6 +96,46 @@ const rare: PriceResult = {
   trade_error: null, checked_at: now,
 };
 
+// The owner's corrupted Surefooted Sigil (2026-12-13): rolls above and below their ranges.
+const sigil: PriceResult = {
+  item: {
+    class: 'Amulets', rarity: 'Unique', name: 'Surefooted Sigil', base: 'Jade Amulet', stack: null, ilvl: 68, level: null, quality: null,
+    waystone_tier: null, corrupted: true, unidentified: false,
+    props: { phys: null, ele: [], chaos: null, aps: null, crit: null, armour: null, evasion: null, es: null, block: null, spirit: null },
+    mods: [
+      { text: '+15 to Dexterity', kind: 'implicit', values: [15], ranges: [[10, 15]], tier: null, affix: null },
+      { text: '+64 to maximum Life', kind: 'explicit', values: [64], ranges: [[40, 60]], tier: null, affix: null },
+      { text: '+9 to Dexterity', kind: 'explicit', values: [9], ranges: [[10, 15]], tier: null, affix: null },
+      { text: '+1.1 metres to Dodge Roll distance', kind: 'explicit', values: [1.1], ranges: [[1, 1]], tier: null, affix: null },
+      { text: "42% increased Evasion Rating if you've Dodge Rolled Recently", kind: 'explicit', values: [42], ranges: [[50, 50]], tier: null, affix: null },
+      { text: 'Skills which leap into the air grant Agility when you land', kind: 'explicit', values: [], ranges: [], tier: null, affix: null },
+    ],
+  },
+  rates,
+  ninja: [{ key: 'UniqueAccessories/surefooted-sigil-jade-amulet', category: 'UniqueAccessories', change24: -31.5,
+    item: { id: 'surefooted-sigil-jade-amulet', name: 'Surefooted Sigil', base: 'Jade Amulet', variant: null, icon: null, value: 0.036, volume: null, listings: 2057, change: -31.5, spark: [] } }],
+  spec: {
+    league: 'Conquerors of Wraeclast', status: 'available', category: 'accessory.amulet', base: 'Jade Amulet', use_base: true, name: 'Surefooted Sigil',
+    rarity: 'unique', ilvl_min: 68, use_ilvl: false, gem_level: null, waystone_tier: null, pdps_min: null, use_pdps: false, edps_min: null,
+    use_edps: false, corrupted: true, unmatched: ['Skills which leap into the air grant Agility when you land'],
+    stats: [
+      { id: 'implicit.stat_3261801346', text: '+15 to Dexterity', kind: 'implicit', value: 15, min: 13, enabled: false },
+      { id: 'explicit.stat_3299347043', text: '+64 to maximum Life', kind: 'explicit', value: 64, min: 61, enabled: true },
+      { id: 'explicit.stat_3261801346', text: '+9 to Dexterity', kind: 'explicit', value: 9, min: 8, enabled: false },
+      { id: 'explicit.stat_dodge', text: '+1.1 metres to Dodge Roll distance', kind: 'explicit', value: 1.1, min: 1.1, enabled: true },
+      { id: 'explicit.stat_evasion_dodge', text: "42% increased Evasion Rating if you've Dodge Rolled Recently", kind: 'explicit', value: 42, min: 37, enabled: false },
+    ],
+  },
+  trade: {
+    total: 6, url: 'https://www.pathofexile.com/trade2/search/poe2/Conquerors%20of%20Wraeclast',
+    listings: [
+      { amount: 1, currency: 'divine', indexed: new Date(Date.now() - 3600e3).toISOString(), account: 'Seller#1234' },
+      { amount: 2, currency: 'divine', indexed: new Date(Date.now() - 7200e3).toISOString(), account: 'Trader#99' },
+    ],
+  },
+  trade_error: null, checked_at: now,
+};
+
 const mockSounds = new Map<string, ArrayBuffer>();
 export async function mock(cmd: string, args?: Record<string, unknown>): Promise<unknown> {
   await new Promise((r) => setTimeout(r, 120));
@@ -109,7 +149,8 @@ export async function mock(cmd: string, args?: Record<string, unknown>): Promise
       return { times, values: times.map((_, i) => 0.05 + Math.sin(i / 8) * 0.004 + i * 0.0002) };
     }
     case 'price_text':
-    case 'recent_checks': return cmd === 'recent_checks' ? [rare] : rare;
+    case 'recent_checks': return cmd === 'recent_checks' ? [sigil, rare] : rare;
+    case 'pinned_result': return sigil;
     case 'trade_search': return rare.trade;
     case 'hotkeys_state': return false;
     case 'check_update': return { current: '0.1.0', latest: '0.1.0', newer: false, url: '', notes: '' };

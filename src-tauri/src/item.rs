@@ -10,6 +10,10 @@ pub struct Mod {
     /// explicit | implicit | rune | enchant | crafted | fractured | desecrated
     pub kind: String,
     pub values: Vec<f64>,
+    /// Roll range per value from an advanced copy, "64(40-60)" -> (40, 60), "1.1(1)" -> (1, 1); None without one.
+    /// Corruption can push a unique's value outside its range.
+    #[serde(default)]
+    pub ranges: Vec<Option<(f64, f64)>>,
     pub tier: Option<u32>,
     /// "prefix" | "suffix" (advanced copy only)
     pub affix: Option<String>,
@@ -86,6 +90,9 @@ static RE_SUFFIX: LazyLock<Regex> = LazyLock::new(|| {
     Regex::new(r"\s*\((implicit|enchant|rune|augment|crafted|fractured|desecrated)\)\s*$").unwrap()
 });
 static RE_TIER: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"\(Tier: (\d+)\)").unwrap());
+static RE_VALUE_RANGE: LazyLock<Regex> = LazyLock::new(|| {
+    Regex::new(r"(-?\d+(?:\.\d+)?)(?:\((-?\d+(?:\.\d+)?)(?:-(-?\d+(?:\.\d+)?))?\))?").unwrap()
+});
 static RE_RANGE_PAIR: LazyLock<Regex> =
     LazyLock::new(|| Regex::new(r"(\d+(?:\.\d+)?)-(\d+(?:\.\d+)?)").unwrap());
 
@@ -104,6 +111,10 @@ fn ranges(s: &str) -> Vec<(f64, f64)> {
 
 /// Clean a mod line: drop advanced-copy ranges "45(40-49)" -> "45", tags "[A|B]" -> "B", kind suffix.
 fn clean_mod(line: &str) -> (String, Option<String>) {
+    let line = line
+        .trim_end()
+        .trim_end_matches("— Unscalable Value")
+        .trim_end();
     let mut s = RE_TAG.replace_all(line, "$1").to_string();
     s = RE_RANGE.replace_all(&s, "$1").to_string();
     let kind = RE_SUFFIX.captures(&s).map(|c| c[1].to_string());
@@ -314,15 +325,26 @@ pub fn parse(text: &str) -> Option<Item> {
                 continue; // flavour text
             }
             let (clean, suffix_kind) = clean_mod(l);
-            let values = RE_NUM
+            let values: Vec<f64> = RE_NUM
                 .find_iter(&clean)
                 .filter_map(|m| m.as_str().parse().ok())
                 .collect();
+            let tagless = RE_TAG.replace_all(l, "$1");
+            let mut ranges: Vec<Option<(f64, f64)>> = RE_VALUE_RANGE
+                .captures_iter(&tagless)
+                .map(|c| {
+                    let lo: f64 = c.get(2)?.as_str().parse().ok()?;
+                    let hi = c.get(3).and_then(|m| m.as_str().parse().ok()).unwrap_or(lo);
+                    Some((lo.min(hi), lo.max(hi)))
+                })
+                .collect();
+            ranges.resize(values.len(), None);
             let (affix, tier, hkind) = header.clone().unwrap_or((None, None, "explicit".into()));
             it.mods.push(Mod {
                 text: clean,
                 kind: suffix_kind.unwrap_or(hkind),
                 values,
+                ranges,
                 tier,
                 affix,
             });
@@ -423,6 +445,33 @@ mod tests {
         assert_eq!(it.mods[1].tier, Some(3));
         assert_eq!(it.mods[1].affix.as_deref(), Some("prefix"));
         assert_eq!(it.mods[2].affix.as_deref(), Some("suffix"));
+    }
+
+    #[test]
+    fn unique_roll_ranges_and_corrupted_values() {
+        let text = "Item Class: Amulets\nRarity: Unique\nSurefooted Sigil\nJade Amulet\n--------\nRequires: Level 8\n--------\nItem Level: 68\n--------\n{ Implicit Modifier \u{2014} Attribute }\n+15(10-15) to Dexterity\n--------\n{ Unique Modifier \u{2014} Life }\n+64(40-60) to maximum Life\n{ Unique Modifier \u{2014} Attribute }\n+9(10-15) to Dexterity\n{ Unique Modifier }\n+1.1(1) metres to Dodge Roll distance\n{ Unique Modifier }\n42(50)% increased Evasion Rating if you've Dodge Rolled Recently\n{ Unique Modifier }\nSkills which leap into the air grant Agility when you land \u{2014} Unscalable Value\n--------\nNatural grace is born, not earned.\n--------\nCorrupted\n";
+        let it = parse(text).unwrap();
+        assert!(it.corrupted);
+        let m = |t: &str| it.mods.iter().find(|m| m.text == t).unwrap();
+        assert_eq!(m("+64 to maximum Life").ranges, vec![Some((40.0, 60.0))]);
+        assert_eq!(m("+9 to Dexterity").ranges, vec![Some((10.0, 15.0))]);
+        assert_eq!(
+            m("+1.1 metres to Dodge Roll distance").ranges,
+            vec![Some((1.0, 1.0))]
+        );
+        let leap = m("Skills which leap into the air grant Agility when you land");
+        assert!(leap.values.is_empty() && leap.ranges.is_empty());
+        // A plain copy has no ranges; values still line up.
+        let plain = parse(&text.replace("(40-60)", "")).unwrap();
+        assert_eq!(
+            plain
+                .mods
+                .iter()
+                .find(|m| m.text == "+64 to maximum Life")
+                .unwrap()
+                .ranges,
+            vec![None]
+        );
     }
 
     #[test]

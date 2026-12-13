@@ -2,7 +2,7 @@
   import { untrack } from 'svelte';
   import { api } from '../lib/api';
   import { forecast, type Forecast } from '../lib/forecast';
-  import { ago, alt, median, num, pct, price, toDiv } from '../lib/format';
+  import { ago, alt, median, num, pct, price, roll, toDiv } from '../lib/format';
   import { app, category, saveSettings, toggleWatch, uid } from '../lib/store.svelte';
   import type { PriceResult, SearchSpec, TradeResult } from '../lib/types';
   import CurrencyPairs from './CurrencyPairs.svelte';
@@ -25,6 +25,7 @@
   const rates = $derived(result.rates.exalted ? result.rates : (app.econ?.snapshot.rates ?? { exalted: 1, chaos: 1 }));
   const hit = $derived(result.ninja[0] ?? null);
   const mode = $derived(app.settings?.currency_display ?? 'adaptive');
+  const rollOf = $derived(new Map(result.item.mods.map((m) => [m.text, roll(m)])));
   const watched = $derived(hit ? (app.settings?.watch ?? []).includes(hit.key) : false);
 
   $effect(() => {
@@ -165,6 +166,7 @@
           <label class="f" class:off={!s.enabled}>
             <input type="checkbox" bind:checked={s.enabled} />
             <span class="grow">{#if kindLabel[s.kind]}<span class="kind">{kindLabel[s.kind]}</span>{/if}{s.text}</span>
+            {@render rollBar(rollOf.get(s.text))}
             {#if s.min != null}<span class="muted">min</span><input type="number" step="any" bind:value={s.min} />{/if}
           </label>
         {/each}
@@ -180,7 +182,7 @@
     <div class="panel trade">
       <div class="row">
         <div class="grow">
-          <div class="label muted">{trade.total} listed · cheapest {Math.min(5, listingDiv.length)}</div>
+          <div class="label muted">{#if hit}With these rolls · {/if}{trade.total} listed · cheapest {Math.min(5, listingDiv.length)}</div>
           <div class="price display">{estimate != null ? `≈ ${price(estimate, rates, mode)}` : 'No listings'}</div>
         </div>
         <button class="sm" onclick={() => api.openUrl(trade!.url)}>Open on trade ↗</button>
@@ -204,13 +206,26 @@
   {#if !compact && it.mods.length}
     <div class="panel mods">
       {#each it.mods as m, i (i)}
-        <div class="mod"><span class="grow">{m.text}</span>{#if m.tier}<span class="chip" title={m.affix ?? ''}>T{m.tier}</span>{/if}{#if kindLabel[m.kind]}<span class="faint">{kindLabel[m.kind]}</span>{/if}</div>
+        <div class="mod"><span class="grow">{m.text}</span>{@render rollBar(rollOf.get(m.text))}{#if m.tier}<span class="chip" title={m.affix ?? ''}>T{m.tier}</span>{/if}{#if kindLabel[m.kind]}<span class="faint">{kindLabel[m.kind]}</span>{/if}</div>
       {/each}
     </div>
   {/if}
 </div>
 
+{#snippet rollBar(r: ReturnType<typeof roll> | undefined)}
+  {#if r}
+    <span class="roll {r.out ?? ''}" title={`Roll ${r.text}${r.out === 'above' ? ': above its normal range (corrupted)' : r.out === 'below' ? ': below its normal range (corrupted)' : ''}`}>
+      {#if r.out === 'above'}▲ max+{:else if r.out === 'below'}▼ min−{:else}<span class="bar"><span style="width: {Math.round(r.pct * 100)}%"></span></span>{Math.round(r.pct * 100)}%{/if}
+    </span>
+  {/if}
+{/snippet}
+
 <style>
+  .roll { flex: none; display: inline-flex; align-items: center; gap: 4px; font-size: 11px; color: var(--muted); white-space: nowrap; }
+  .roll.above { color: var(--up); font-weight: 600; }
+  .roll.below { color: var(--down); font-weight: 600; }
+  .bar { width: 36px; height: 5px; border-radius: 3px; background: #2a2016; overflow: hidden; display: inline-block; }
+  .bar span { display: block; height: 100%; background: var(--gold2); }
   .pv { display: flex; flex-direction: column; gap: 10px; }
   .head { display: flex; gap: 10px; align-items: flex-start; }
   .name { font: 700 18px Cinzel, serif; }

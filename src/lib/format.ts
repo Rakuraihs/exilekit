@@ -1,4 +1,4 @@
-import type { Category, EconItem, Rates } from './types';
+import type { Category, EconItem, Mod, Rates } from './types';
 
 /** Price in Divine Orbs -> readable "1.25 div" / "37 ex" / "0.42 ex". */
 export function price(div: number | null | undefined, rates: Rates, mode = 'adaptive'): string {
@@ -74,4 +74,19 @@ export function neighbours(item: EconItem, currency: EconItem[], change24: Recor
       ch7: rel(item.change, o.change),
     };
   return { up: pair(up), down: pair(down) };
+}
+
+/** Where a mod's roll sits in its range: 0..1 (low..perfect), or above/below it (corruption can do that).
+ *  null when the mod has no range that can roll (no advanced copy, or a fixed value). */
+export interface Roll { pct: number; out: 'above' | 'below' | null; text: string }
+export function roll(m: Mod): Roll | null {
+  const parts: { v: number; lo: number; hi: number }[] = [];
+  (m.ranges ?? []).forEach((r, i) => { if (r && m.values[i] != null) parts.push({ v: m.values[i], lo: r[0], hi: r[1] }); });
+  if (!parts.length) return null;
+  const above = parts.some((p) => p.v > p.hi), below = parts.some((p) => p.v < p.lo);
+  const rolling = parts.filter((p) => p.hi > p.lo);
+  if (!rolling.length && !above && !below) return null;
+  const pct = rolling.length ? rolling.reduce((a, p) => a + Math.min(1, Math.max(0, (p.v - p.lo) / (p.hi - p.lo))), 0) / rolling.length : above ? 1 : 0;
+  const text = parts.map((p) => `${p.v} of ${p.lo === p.hi ? p.lo : `${p.lo}–${p.hi}`}`).join(', ');
+  return { pct, out: above ? 'above' : below ? 'below' : null, text };
 }
