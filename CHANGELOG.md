@@ -4,6 +4,15 @@ All notable changes to ExileKit. Format: [Keep a Changelog](https://keepachangel
 
 ## [Unreleased]
 
+## [0.2.3] - 2026-12-13
+
+### Fixed
+- Ctrl+E: the price window no longer takes focus from the game. Before, on some PCs the window closed at once and the
+  game lost focus.
+- The price, pinned and whisper windows now stay above other overlays, such as Discord's.
+- The price window stays open until you close it with ✕ (or Esc after clicking into it); a click in the game no
+  longer closes it. The next Ctrl+E reuses it for the new item.
+
 ## [0.2.2] - 2026-12-13
 
 ### Fixed

@@ -18,7 +18,7 @@ use std::collections::HashMap;
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
-use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
+use std::time::{Duration, SystemTime, UNIX_EPOCH};
 use tauri::menu::{Menu, MenuItem};
 use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
 use tauri::{
@@ -47,7 +47,6 @@ struct AppState {
     hotkeys_on: AtomicBool,
     hotkeys_disabled: bool,
     recent: Mutex<Vec<PriceResult>>,
-    popup_shown_at: Mutex<Option<Instant>>,
     /// Pinned popup windows ("pin-N") and the price result each one shows.
     pins: Mutex<HashMap<String, serde_json::Value>>,
     pin_seq: std::sync::atomic::AtomicU32,
@@ -126,6 +125,28 @@ fn show_no_activate(w: &tauri::WebviewWindow) {
     let _ = w.show();
 }
 
+/// A window shown with `show_no_activate` bypasses Tauri's own visibility state, so Tauri's `hide()` and
+/// `is_visible()` would think it is already hidden (the popup then could not be closed). Those windows are hidden
+/// and checked the same raw way.
+fn hide_win(w: &tauri::WebviewWindow) {
+    #[cfg(windows)]
+    if let Ok(h) = w.hwnd() {
+        use windows_sys::Win32::UI::WindowsAndMessaging::{ShowWindow, SW_HIDE};
+        unsafe { ShowWindow(h.0 as _, SW_HIDE) };
+        return;
+    }
+    let _ = w.hide();
+}
+
+fn win_visible(w: &tauri::WebviewWindow) -> bool {
+    #[cfg(windows)]
+    if let Ok(h) = w.hwnd() {
+        use windows_sys::Win32::UI::WindowsAndMessaging::IsWindowVisible;
+        return unsafe { IsWindowVisible(h.0 as _) } != 0;
+    }
+    w.is_visible().unwrap_or(false)
+}
+
 /// The whisper sound: the game's own alert sound 2, decoded once from the install.
 fn whisper_sound() {
     #[cfg(windows)]
@@ -154,7 +175,7 @@ fn on_whisper(app: &AppHandle, wh: whisper::Whisper) {
     let Some(w) = app.get_webview_window("whisper") else {
         return;
     };
-    if !w.is_visible().unwrap_or(false) {
+    if !win_visible(&w) {
         let pos = settings(app).whisper_pos.or_else(|| {
             let m = w.primary_monitor().ok()??;
             let size = w.outer_size().ok()?;
@@ -189,7 +210,7 @@ fn set_autostart(app: AppHandle, on: bool) -> Result<(), String> {
 #[tauri::command]
 fn hide_whisper(app: AppHandle) {
     if let Some(w) = app.get_webview_window("whisper") {
-        let _ = w.hide();
+        hide_win(&w);
     }
 }
 
@@ -424,9 +445,40 @@ fn show_popup(app: &AppHandle) {
         }
     };
     let _ = w.set_position(PhysicalPosition::new(x, y));
-    *app.state::<AppState>().popup_shown_at.lock().unwrap() = Some(Instant::now());
-    let _ = w.show();
-    let _ = w.set_focus();
+    // Shown without taking focus: the game keeps it (taking it made the game fight back and the popup close at
+    // once). It stays until its close button (or Esc once clicked into); the next price check reuses it.
+    show_no_activate(&w);
+}
+
+/// Keeps the overlay windows (price popup, pinned popups, whisper) above other always-on-top windows such as
+/// Discord's overlay, which put themselves on top too. Re-asserted every 500 ms while shown, without taking focus.
+fn keep_on_top(app: AppHandle) {
+    std::thread::spawn(move || loop {
+        std::thread::sleep(Duration::from_millis(500));
+        #[cfg(windows)]
+        for (label, w) in app.webview_windows() {
+            if (label == "popup" || label == "whisper" || label.starts_with("pin-"))
+                && win_visible(&w)
+            {
+                if let Ok(h) = w.hwnd() {
+                    use windows_sys::Win32::UI::WindowsAndMessaging::{
+                        SetWindowPos, HWND_TOPMOST, SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE,
+                    };
+                    unsafe {
+                        SetWindowPos(
+                            h.0 as _,
+                            HWND_TOPMOST,
+                            0,
+                            0,
+                            0,
+                            0,
+                            SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE,
+                        )
+                    };
+                }
+            }
+        }
+    });
 }
 
 // ---------- pricing ----------
@@ -897,7 +949,7 @@ async fn pin_popup(app: AppHandle, result: serde_json::Value) -> Result<(), Stri
         }
     });
     let _ = w.show();
-    let _ = live.hide();
+    hide_win(&live);
     Ok(())
 }
 
@@ -912,7 +964,7 @@ fn pinned_result(
 #[tauri::command]
 fn hide_popup(app: AppHandle) {
     if let Some(w) = app.get_webview_window("popup") {
-        let _ = w.hide();
+        hide_win(&w);
     }
 }
 
@@ -1032,7 +1084,6 @@ fn main() {
                 hotkeys_on: AtomicBool::new(false),
                 hotkeys_disabled: std::env::var("EXILEKIT_NO_HOTKEYS").is_ok(),
                 recent: Mutex::new(Vec::new()),
-                popup_shown_at: Mutex::new(None),
                 pins: Mutex::new(HashMap::new()),
                 pin_seq: std::sync::atomic::AtomicU32::new(1),
                 filter_status: Mutex::new(None),
@@ -1059,7 +1110,7 @@ fn main() {
                     if settings(&h2).close_to_tray {
                         api.prevent_close();
                         if let Some(w) = h2.get_webview_window("main") {
-                            let _ = w.hide();
+                            hide_win(&w);
                         }
                     }
                 }
@@ -1080,21 +1131,8 @@ fn main() {
             .focused(false)
             .build()?;
             let h3 = handle.clone();
-            popup.on_window_event(move |e| match e {
-                WindowEvent::Focused(false) => {
-                    let st = h3.state::<AppState>();
-                    let recent = st
-                        .popup_shown_at
-                        .lock()
-                        .unwrap()
-                        .is_some_and(|t| t.elapsed() < Duration::from_millis(400));
-                    if !recent {
-                        if let Some(w) = h3.get_webview_window("popup") {
-                            let _ = w.hide();
-                        }
-                    }
-                }
-                WindowEvent::Moved(p) => {
+            popup.on_window_event(move |e| {
+                if let WindowEvent::Moved(p) = e {
                     let changed = {
                         let st = h3.state::<AppState>();
                         let mut s = st.settings.lock().unwrap();
@@ -1108,7 +1146,6 @@ fn main() {
                         persist(&h3);
                     }
                 }
-                _ => {}
             });
 
             let whisper_w = WebviewWindowBuilder::new(
@@ -1178,6 +1215,7 @@ fn main() {
 
             rebuild_shortcuts(&handle);
             watch_focus(handle.clone());
+            keep_on_top(handle.clone());
             refresh_loop(handle);
             Ok(())
         })
