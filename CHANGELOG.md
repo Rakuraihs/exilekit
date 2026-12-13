@@ -4,6 +4,10 @@ All notable changes to ExileKit. Format: [Keep a Changelog](https://keepachangel
 
 ## [Unreleased]
 
+### Changed
+- A name cut short with "…" (item names in narrow lists, such as Dashboard and Market Movers in a small window) shows
+  in full when you hover it.
+
 ## [0.2.3] - 2026-12-13
 
 ### Fixed

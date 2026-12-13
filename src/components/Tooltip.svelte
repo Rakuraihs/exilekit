@@ -1,20 +1,31 @@
 <script lang="ts">
   /**
    * One app-wide hover label: anything with a title, or an icon-only button with an aria-label, shows its text
-   * at once (the native title tooltip is slow and easy to miss). Kept inside the window.
+   * at once (the native title tooltip is slow and easy to miss), and so does any text cut short with "…" (item names
+   * in narrow lists), so a name that doesn't fit can still be read. Kept inside the window.
    */
   let tip = $state<{ text: string; x: number; y: number } | null>(null);
   let box = $state<HTMLDivElement>();
   let el: Element | null = null;
 
+  /** The hovered element or a near parent whose text is clipped with an ellipsis. */
+  function clipped(start: Element): HTMLElement | null {
+    for (let n: Element | null = start, i = 0; n && i < 4; n = n.parentElement, i++) {
+      if (!(n instanceof HTMLElement) || n.tagName === 'SELECT' || n.tagName === 'INPUT') continue;
+      if (n.scrollWidth > n.clientWidth + 1 && getComputedStyle(n).textOverflow === 'ellipsis') return n;
+    }
+    return null;
+  }
+
   function over(e: PointerEvent) {
-    const t = (e.target as Element).closest?.('[title], [data-tip], button.icon[aria-label], nav .item[aria-label]');
+    const target = e.target as Element;
+    const t = target.closest?.('[title], [data-tip], button.icon[aria-label], nav .item[aria-label]') ?? clipped(target);
     if (t === el) return;
     el = t;
     if (!t) { tip = null; return; }
     const title = t.getAttribute('title');
     if (title) { t.setAttribute('data-tip', title); t.removeAttribute('title'); } // no second, native tooltip
-    const text = t.getAttribute('data-tip') || t.getAttribute('aria-label');
+    const text = t.getAttribute('data-tip') || t.getAttribute('aria-label') || t.textContent?.trim();
     if (!text) { tip = null; return; }
     const r = t.getBoundingClientRect();
     const side = t.closest('nav.collapsed'); // folded menu: label to the right of the icon
