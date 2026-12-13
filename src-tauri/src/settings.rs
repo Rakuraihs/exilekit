@@ -81,6 +81,8 @@ pub struct Settings {
     pub ui_scale: f64,
     /// Waystone mods the user marked as bad for their build, by mod text with numbers as '#'.
     pub waystone_bad: Vec<String>,
+    /// The user's own gear for upgrade compare, by slot ("Weapon", "Helmets", "Rings", ...); rings keep two.
+    pub my_items: BTreeMap<String, Vec<crate::item::Item>>,
     /// Show a small overlay (and a sound) when someone whispers to buy from you; read from the game's Client.txt.
     pub whisper_alerts: bool,
     /// Where the whisper overlay was last moved to; None = top centre of the main screen.
@@ -397,6 +399,7 @@ impl Default for Settings {
             filter_profiles: vec![FilterProfile::default()],
             ui_scale: 0.0,
             waystone_bad: Vec::new(),
+            my_items: BTreeMap::new(),
             whisper_alerts: true,
             whisper_pos: None,
         }

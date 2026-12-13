@@ -1,4 +1,4 @@
-import type { Category, EconItem, Mod, Rates } from './types';
+import type { Category, EconItem, Item, Mod, Rates } from './types';
 
 /** Price in Divine Orbs -> readable "1.25 div" / "37 ex" / "0.42 ex". */
 export function price(div: number | null | undefined, rates: Rates, mode = 'adaptive'): string {
@@ -93,3 +93,39 @@ export function roll(m: Mod): Roll | null {
 
 /** A mod's text with its numbers as '#', for remembering a mod at any value (like the trade site's stat ids). */
 export const modKey = (text: string) => text.replace(/[+-]?\d+(?:\.\d+)?/g, '#').toLowerCase().trim();
+
+/** Which of your gear slots an item goes in: every weapon shares one slot, everything else is its item class. */
+export function slotOf(it: Item): string | null {
+  if (!['Rare', 'Unique', 'Magic', 'Normal'].includes(it.rarity) || it.class.includes('Gem') || it.class.includes('Waystone')) return null;
+  return it.props.aps != null ? 'Weapon' : it.class;
+}
+
+/** One line of an upgrade compare: the new item's value, yours, and new minus yours (null = the item lacks it). */
+export interface Diff { label: string; next: number | null; mine: number | null; delta: number }
+const avg = (v: number[]) => v.reduce((a, b) => a + b, 0) / v.length;
+function stats(it: Item): Map<string, number> {
+  const m = new Map<string, number>();
+  const put = (k: string, v: number | null | undefined) => { if (v != null && Number.isFinite(v) && v !== 0) m.set(k, (m.get(k) ?? 0) + v); };
+  const p = it.props;
+  if (p.aps != null) {
+    if (p.phys) put('Physical DPS', avg(p.phys) * p.aps);
+    if (p.ele.length) put('Elemental DPS', p.ele.reduce((a, r) => a + avg(r), 0) * p.aps);
+  }
+  put('Armour', p.armour); put('Evasion Rating', p.evasion); put('Energy Shield', p.es); put('Block chance %', p.block); put('Spirit', p.spirit);
+  put('Critical Hit Chance %', p.aps != null ? p.crit : null);
+  // Local mods are already inside the item's own numbers (DPS, crit, armour...), so they aren't counted twice.
+  const local = p.aps != null ? /Damage$|Attack Speed|Critical Hit Chance$/ : p.armour ?? p.evasion ?? p.es ? /Armour|Evasion|Energy Shield/ : null;
+  for (const md of it.mods) {
+    if (!md.values.length || (local && md.kind !== 'implicit' && local.test(md.text))) continue;
+    put(md.text.replace(/\d+(?:\.\d+)?/g, '#'), avg(md.values));
+  }
+  return m;
+}
+/** Every stat either item has, biggest change first. */
+export function compare(next: Item, mine: Item): Diff[] {
+  const a = stats(next), b = stats(mine);
+  return [...new Set([...a.keys(), ...b.keys()])]
+    .map((label) => ({ label, next: a.get(label) ?? null, mine: b.get(label) ?? null, delta: (a.get(label) ?? 0) - (b.get(label) ?? 0) }))
+    .filter((d) => Math.abs(d.delta) > 1e-9)
+    .sort((x, y) => Math.abs(y.delta) - Math.abs(x.delta));
+}

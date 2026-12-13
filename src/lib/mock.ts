@@ -44,7 +44,7 @@ const settings: Settings = {
   league: 'Conquerors of Wraeclast',
   hotkeys: { price_check: 'Ctrl+E', economy: 'Ctrl+CapsLock', trade_link: 'Ctrl+Alt+E', movers: '', show_app: 'Ctrl+Shift+Space' },
   trade_status: 'available', stat_min_pct: 90, popup_mode: 'cursor', popup_pos: null, restore_clipboard: true,
-  hotkeys_only_in_game: true, close_to_tray: true, watch: ['Currency/chaos'], alerts: [], saved_searches: [], currency_display: 'adaptive', ui_scale: 0, waystone_bad: ['monsters deal #% extra damage as fire'], whisper_alerts: true, whisper_pos: null,
+  hotkeys_only_in_game: true, close_to_tray: true, watch: ['Currency/chaos'], alerts: [], saved_searches: [], currency_display: 'adaptive', ui_scale: 0, waystone_bad: ['monsters deal #% extra damage as fire'], my_items: {}, whisper_alerts: true, whisper_pos: null,
   filter_auto: false,
   filter_profiles: [{ name: 'Melee', sources: ['Sunder Titan - Maps.filter'], skip: [], shapes: { Currency: 'Circle', Runes: 'Diamond', UniqueArmours: 'Star' }, tiers: [
     { name: 'Mirror tier', min: 50, unit: 'div', cat: '', font: 45, text: [255, 0, 0, 255], border: [255, 0, 0, 255], bg: [255, 255, 255, 255], sound: 6, volume: 300, custom_sound: '', beam: 'Red', beam_temp: false, icon_size: 0, icon_color: 'Red', icon_shape: 'Star' },
@@ -156,8 +156,8 @@ const mockSounds = new Map<string, ArrayBuffer>();
 export async function mock(cmd: string, args?: Record<string, unknown>): Promise<unknown> {
   await new Promise((r) => setTimeout(r, 120));
   switch (cmd) {
-    case 'get_settings': return structuredClone(settings);
-    case 'save_settings': Object.assign(settings, args?.settings); return;
+    case 'get_settings': settings.my_items = JSON.parse(localStorage.getItem('mock-my-items') ?? '{}'); return structuredClone(settings);
+    case 'save_settings': Object.assign(settings, args?.settings); localStorage.setItem('mock-my-items', JSON.stringify(settings.my_items)); return;
     case 'get_actions': return actions.map((a) => ({ ...a, current: settings.hotkeys[a.id] ?? '' }));
     case 'economy': return view;
     case 'series': {
@@ -166,7 +166,12 @@ export async function mock(cmd: string, args?: Record<string, unknown>): Promise
     }
     case 'price_text':
     case 'recent_checks': return cmd === 'recent_checks' ? [sigil, rare] : rare;
-    case 'pinned_result': return location.search.includes('waystone') ? waystone : sigil;
+    case 'pinned_result': {
+      const q = location.search;
+      if (q.includes('mace2')) return { ...rare, item: { ...rare.item, name: 'Grim Thunder', props: { ...rare.item.props, phys: [70, 150], aps: 1.3 },
+        mods: [rare.item.mods[0], { text: '+82 to maximum Life', kind: 'explicit', values: [82], tier: 1, affix: 'prefix' }, rare.item.mods[2]] } };
+      return q.includes('mace') ? rare : q.includes('waystone') ? waystone : sigil;
+    }
     case 'trade_search': return rare.trade;
     case 'hotkeys_state': return false;
     case 'autostart': return false;
