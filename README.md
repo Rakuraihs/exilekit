@@ -16,6 +16,8 @@ app (Rust + Tauri).
   unique bases), rebuilt automatically when prices update. Your filter file is never changed.
 - **Price alerts**: a Windows notification when an item goes above/below your price or moves by a %.
 - **Upgrade compare**: mark the gear you wear; any item you price-check for that slot shows what it has more or less.
+- **Leveling helper**: your exported guide's gems and supports per stage, and what changes at the next one; pops up
+  on level-up.
 - **Waystone check**: mark the waystone mods that are bad for your build once; every waystone you Ctrl+E is flagged.
 - **Trade whisper alerts**: a small window and a sound when someone whispers to buy from you (read from the game's own
   log file; ExileKit never types in game). On/off in Settings.
@@ -40,6 +42,8 @@ Download the latest `ExileKit_x.y.z_x64-setup.exe` (installer) or `ExileKit_x.y.
   site's rate limits (the app refuses a search before it would hit the limit).
 - The Loot Filter page can play the game's alert sounds 1-16 so you can pick one by ear. It reads them from your own
   game install when you press play; no game sound is copied, stored or shipped with ExileKit.
+- Gem names for the leveling helper come from [RePoE](https://github.com/repoe-fork/repoe)'s export of the game data
+  (MIT), turned into a small file by the same GitHub Action. Your build files and the game's log are only read.
 - Forecasts are a trend line through recent prices extended one day. They are not financial advice.
 
 ## Build from source
