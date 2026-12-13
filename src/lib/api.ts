@@ -49,6 +49,7 @@ export const api = {
   writeFilter: () => call<string[]>('write_filter'),
   addSound: (name: string, data: number[]) => call<string>('add_sound', { name, data }),
   soundFile: (name: string) => call<ArrayBuffer | null>('sound_file', { name }),
+  gameSound: (n: number) => call<ArrayBuffer | null>('game_sound', { n }),
   filterPreview: (profile: number) => call<FilterEntry[][]>('filter_preview', { profile }),
   createFilter: (name: string, copyFrom: string | null) => call<string>('create_filter', { name, copyFrom }),
   hotkeysOn: () => call<boolean>('hotkeys_state'),

@@ -33,6 +33,7 @@ All notable changes to ExileKit. Format: [Keep a Changelog](https://keepachangel
   Minimap icons: the tier sets colour and size (colour = price), each category sets the shape (uniques star, gems
   triangle, runes and soul cores diamond, Breach hexagon, Abyss moon, ...), changeable per category. ExileKit's own
   alert sounds (chime, coin, sparkle, ping, gong, toll, alarm) install in one click and play on the page with ▶.
+  ▶ also plays the game's own sounds 1-16, read from your game install (nothing copied), at the tier's volume.
   Create a new filter by name right in the game's filter folder. Your filter files are never changed.
 - Shortcuts page: every screen's hotkeys in one place, editable, with conflict warnings.
 - Tray icon, single instance, hotkeys active only while the game is focused (switchable).

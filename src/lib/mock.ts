@@ -115,6 +115,7 @@ export async function mock(cmd: string, args?: Record<string, unknown>): Promise
     case 'check_update': return { current: '0.1.0', latest: '0.1.0', newer: false, url: '', notes: '' };
     case 'app_info': return { version: '0.1.0', changelog: '# Changelog\n\n## [0.1.0]\n- Preview build' };
     case 'add_sound': mockSounds.set(String(args?.name), new Uint8Array(args?.data as number[]).buffer); return args?.name;
+    case 'game_sound': return null;
     case 'sound_file': return mockSounds.get(String(args?.name)) ?? null;
     case 'filter_info': return { dir: 'C:\\Users\\you\\Documents\\My Games\\Path of Exile 2', files: ['Sunder Titan - Campaign.filter', 'Sunder Titan - Maps.filter', 'Warbringer - Maps.filter'], status: null, sounds: ['divine.mp3', ...mockSounds.keys()],
       colors: ['Red', 'Green', 'Blue', 'Brown', 'White', 'Yellow', 'Cyan', 'Grey', 'Orange', 'Pink', 'Purple'],

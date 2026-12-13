@@ -3,6 +3,7 @@
 
 mod econ;
 mod filter;
+mod gamesound;
 mod input;
 mod item;
 mod settings;
@@ -626,6 +627,18 @@ fn add_sound(name: String, data: Vec<u8>) -> Result<String, String> {
 }
 
 /// A custom sound's bytes, for the ▶ preview.
+/// The game's own `PlayAlertSound n` as WAV, read from the user's install (never copied anywhere).
+#[tauri::command]
+async fn game_sound(n: u8) -> Result<tauri::ipc::Response, String> {
+    if !(1..=16).contains(&n) {
+        return Err("Game sounds are numbered 1 to 16".into());
+    }
+    let p = gamesound::bank_path()
+        .ok_or("Couldn't find Path of Exile 2's sound files (Steam or standalone install)")?;
+    let bank = std::fs::read(&p).map_err(|e| format!("Could not read the game's sounds: {e}"))?;
+    gamesound::alert_wav(&bank, n).map(tauri::ipc::Response::new)
+}
+
 #[tauri::command]
 fn sound_file(name: String) -> Result<tauri::ipc::Response, String> {
     let p = sound_path(&name)?;
@@ -1034,6 +1047,7 @@ fn main() {
             write_filter,
             add_sound,
             sound_file,
+            game_sound,
             create_filter,
             hotkeys_state,
             check_update,
