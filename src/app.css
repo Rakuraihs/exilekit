@@ -102,6 +102,7 @@ input[type='checkbox'] { accent-color: var(--gold); width: 16px; height: 16px; }
 .grow { flex: 1; min-width: 0; }
 .chip {
   display: inline-flex; align-items: center; gap: 4px; height: 22px; padding: 0 8px; border-radius: 999px; font-size: 12px;
+  white-space: nowrap; flex: none; /* a chip is one line; neighbours shrink instead */
   background: #2b2013; border: 1px solid var(--line2); color: var(--gold2);
 }
 kbd {

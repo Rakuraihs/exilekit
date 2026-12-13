@@ -46,7 +46,8 @@
     <img src="/icon.svg" alt="" width="18" height="18" />
     <span class="display grow">{pinned ? 'Pinned' : 'Price check'}</span>
     {#if pinned}
-      <span class="pin icon-badge" title="Pinned: stays open until you close it">📌</span>
+      <button class="ghost sm icon pin on" title="Unpin: close this pinned copy" aria-label="Unpin (close this pinned copy)" aria-pressed="true"
+        onmousedown={(e) => e.stopPropagation()} onclick={close}>📌</button>
     {:else}
       <button class="ghost sm icon" title="Pin: keep this result open in its own window. The next price check opens a new popup."
         aria-label="Pin this result" disabled={!result} onmousedown={(e) => e.stopPropagation()} onclick={pin}>📌</button>
@@ -72,8 +73,7 @@
 <style>
   .pop { height: 100vh; display: flex; flex-direction: column; border: 1px solid var(--line2); border-radius: 10px; overflow: hidden; background: var(--bg); }
   header { height: 38px; display: flex; align-items: center; gap: 8px; padding: 0 6px 0 12px; background: linear-gradient(#1f170e, #140e08); border-bottom: 1px solid var(--line); cursor: move; user-select: none; color: var(--gold2); }
-  .pin { color: var(--gold2); }
-  .icon-badge { padding: 0 6px; font-size: 13px; }
+  .pin.on { background: #2a1f12; border-color: var(--gold); }
   .body { flex: 1; overflow: auto; padding: 12px; display: flex; flex-direction: column; gap: 10px; }
   .refresh { font-size: 12px; }
 </style>

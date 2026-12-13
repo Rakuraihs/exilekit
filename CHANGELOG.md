@@ -39,3 +39,7 @@ All notable changes to ExileKit. Format: [Keep a Changelog](https://keepachangel
 - Shortcuts page: every screen's hotkeys in one place, editable, with conflict warnings.
 - Tray icon, single instance, hotkeys active only while the game is focused (switchable).
 - Update check against GitHub releases, patch notes in the About page.
+
+### Fixed
+- The 1 div = N ex chip in the title bar no longer wraps onto several lines on a narrow window or large text.
+- 📌 in a pinned popup now unpins it (closes that pinned copy).
