@@ -38,8 +38,17 @@ describe('compare', () => {
     const w = (lo: number, hi: number) => item({ class: 'Two Hand Maces', props: { ...item({}).props, phys: [lo, hi], aps: 1 } });
     expect(compare(w(100, 200), w(50, 150))[0]).toMatchObject({ label: 'Physical DPS', delta: 50 });
     const local = { ...w(100, 200), mods: [line('132% increased Physical Damage', [132])] };
-    expect(compare(local, w(100, 200))).toEqual([]); // already inside the DPS
     expect(slotOf(w(1, 2))).toBe('Weapon');
+    expect(compare(local, w(100, 200))).toEqual([]); // already inside the DPS
+    const global = { ...w(100, 200), mods: [line('Gain 10% of Damage as Extra Fire Damage', [10])] };
+    expect(compare(global, w(100, 200)).map((d) => d.label)).toEqual(['Gain #% of Damage as Extra Fire Damage']);
+  });
+  it('drops local defence mods but keeps global ones on armour', () => {
+    const a = (mods: ReturnType<typeof line>[]) => item({ class: 'Body Armours', props: { ...item({}).props, es: 200 }, mods });
+    const d = compare(a([line('+80 to maximum Energy Shield', [80]), line('30% faster start of Energy Shield Recharge', [30])]), a([]));
+    expect(d.map((x) => x.label)).toEqual(['#% faster start of Energy Shield Recharge']);
+    expect(slotOf(a([]))).toBe('Body Armours');
     expect(slotOf(item({ class: 'Stackable Currency', rarity: 'Currency' }))).toBeNull();
+    expect(slotOf(item({ class: 'Charms', rarity: 'Magic' }))).toBeNull();
   });
 });

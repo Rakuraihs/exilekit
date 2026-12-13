@@ -2,7 +2,7 @@
   import { untrack } from 'svelte';
   import { api } from '../lib/api';
   import { forecast, type Forecast } from '../lib/forecast';
-  import { ago, alt, compare, median, modKey, num, pct, price, roll, slotOf, toDiv } from '../lib/format';
+  import { ago, alt, compare, median, modKey, num, pct, price, roll, slotName, slotOf, toDiv } from '../lib/format';
   import { app, category, saveSettings, toggleWatch, uid } from '../lib/store.svelte';
   import type { PriceResult, SearchSpec, TradeResult } from '../lib/types';
   import CurrencyPairs from './CurrencyPairs.svelte';
@@ -121,29 +121,6 @@
     </div>
     {#if hit?.item.icon}<img class="big-icon" src={hit.item.icon} alt="" />{/if}
   </div>
-
-  {#if slot && !it.unidentified}
-    <div class="panel cmp">
-      {#if isMine}
-        <div class="row"><span class="grow up">✓ This is your {slot === 'Weapon' ? 'weapon' : slot.toLowerCase()}</span><button class="sm" onclick={forgetMine}>Forget</button></div>
-      {:else if against}
-        {@const better = diffs.filter((d) => d.delta > 0).length}
-        {@const worse = diffs.filter((d) => d.delta < 0).length}
-        <div class="row">
-          <span class="grow"><b>vs your {slot === 'Weapon' ? 'weapon' : slot.toLowerCase()}</b> <span class="faint">{against.name}</span></span>
-          {#if mine.length > 1}{#each mine as _, i (i)}<button class="sm" class:on={mineIdx === i} onclick={() => (mineIdx = i)}>Ring {i + 1}</button>{/each}{/if}
-        </div>
-        <div class="faint">▲ {better} more · ▼ {worse} less <span class="muted">(stat by stat; you judge what matters)</span></div>
-        {#each diffs.slice(0, 8) as d (d.label)}
-          <div class="drow"><span class="grow">{d.label}</span><span class="muted">{fmt(d.next)} vs {fmt(d.mine)}</span><b class={d.delta > 0 ? 'up' : 'down'}>{d.delta > 0 ? '+' : ''}{fmt(d.delta)}</b></div>
-        {/each}
-        {#if diffs.length > 8}<div class="faint">+{diffs.length - 8} smaller differences</div>{/if}
-        <div class="row"><button class="sm" onclick={markMine}>Use this as mine{mine.length > 1 ? ` (replaces Ring ${Math.min(mineIdx, mine.length - 1) + 1})` : ''}</button></div>
-      {:else}
-        <div class="row"><span class="grow muted">Wearing this? Mark it to compare other {slot === 'Weapon' ? 'weapons' : slot.toLowerCase()} against it.</span><button class="sm" onclick={markMine}>This is mine</button></div>
-      {/if}
-    </div>
-  {/if}
 
   {#if isWaystone && it.mods.length}
     <div class="panel way" class:danger={badCount > 0}>
@@ -266,6 +243,29 @@
           </div>
         {/each}
       </div>
+    </div>
+  {/if}
+
+  {#if slot && !it.unidentified}
+    <div class="panel cmp">
+      {#if isMine}
+        <div class="row"><span class="grow up">✓ This is your {slotName(slot)}</span><button class="sm" onclick={forgetMine}>Forget</button></div>
+      {:else if against}
+        {@const better = diffs.filter((d) => d.delta > 0).length}
+        {@const worse = diffs.filter((d) => d.delta < 0).length}
+        <div class="row">
+          <span class="grow"><b>vs your {slotName(slot)}</b> <span class="faint">{against.name}</span></span>
+          {#if mine.length > 1}{#each mine as _, i (i)}<button class="sm" class:on={mineIdx === i} onclick={() => (mineIdx = i)}>Ring {i + 1}</button>{/each}{/if}
+        </div>
+        <div class="faint">▲ {better} more · ▼ {worse} less <span class="muted">(stat by stat; you judge what matters)</span></div>
+        {#each diffs.slice(0, 8) as d (d.label)}
+          <div class="drow"><span class="grow">{d.label}</span><span class="muted">{fmt(d.next)} vs {fmt(d.mine)}</span><b class={d.delta > 0 ? 'up' : 'down'}>{d.delta > 0 ? '+' : ''}{fmt(d.delta)}</b></div>
+        {/each}
+        {#if diffs.length > 8}<div class="faint">+{diffs.length - 8} smaller differences</div>{/if}
+        <div class="row"><button class="sm" onclick={markMine}>Use this as mine{mine.length > 1 ? ` (replaces Ring ${Math.min(mineIdx, mine.length - 1) + 1})` : ''}</button></div>
+      {:else}
+        <div class="row"><span class="grow muted">Wearing this? Mark it, and other items for this slot are compared with it.</span><button class="sm" onclick={markMine}>This is mine</button></div>
+      {/if}
     </div>
   {/if}
 

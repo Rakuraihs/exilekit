@@ -4,6 +4,7 @@ use serde::{Deserialize, Serialize};
 use std::sync::LazyLock;
 
 #[derive(Serialize, Deserialize, Clone, Debug, Default, PartialEq)]
+#[serde(default)] // items are saved in settings (upgrade compare): a new field must not break old ones
 pub struct Mod {
     /// Mod line without values-ranges, kind suffix and tags, e.g. "+45% to Fire Resistance".
     pub text: String,
@@ -20,6 +21,7 @@ pub struct Mod {
 }
 
 #[derive(Serialize, Deserialize, Clone, Debug, Default, PartialEq)]
+#[serde(default)]
 pub struct Props {
     pub phys: Option<(f64, f64)>,
     pub ele: Vec<(f64, f64)>,
@@ -47,6 +49,7 @@ impl Props {
 }
 
 #[derive(Serialize, Deserialize, Clone, Debug, Default, PartialEq)]
+#[serde(default)]
 pub struct Item {
     pub class: String,
     pub rarity: String,

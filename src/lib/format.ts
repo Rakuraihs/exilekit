@@ -94,11 +94,17 @@ export function roll(m: Mod): Roll | null {
 /** A mod's text with its numbers as '#', for remembering a mod at any value (like the trade site's stat ids). */
 export const modKey = (text: string) => text.replace(/[+-]?\d+(?:\.\d+)?/g, '#').toLowerCase().trim();
 
-/** Which of your gear slots an item goes in: every weapon shares one slot, everything else is its item class. */
+/** Gear slots for upgrade compare, by item class; flasks, charms, jewels and the like aren't compared. */
+const SLOTS: Record<string, string> = {
+  Helmets: 'helmet', 'Body Armours': 'body armour', Gloves: 'gloves', Boots: 'boots', Rings: 'ring', Amulets: 'amulet', Belts: 'belt',
+  Shields: 'shield', Bucklers: 'buckler', Foci: 'focus', Quivers: 'quiver', Wands: 'wand', Staves: 'staff', Sceptres: 'sceptre',
+};
+/** Which of your gear slots an item goes in: every attack weapon shares one slot, the rest go by item class. */
 export function slotOf(it: Item): string | null {
-  if (!['Rare', 'Unique', 'Magic', 'Normal'].includes(it.rarity) || it.class.includes('Gem') || it.class.includes('Waystone')) return null;
-  return it.props.aps != null ? 'Weapon' : it.class;
+  if (!['Rare', 'Unique', 'Magic', 'Normal'].includes(it.rarity)) return null;
+  return it.props.aps != null ? 'Weapon' : it.class in SLOTS ? it.class : null;
 }
+export const slotName = (slot: string) => SLOTS[slot] ?? 'weapon';
 
 /** One line of an upgrade compare: the new item's value, yours, and new minus yours (null = the item lacks it). */
 export interface Diff { label: string; next: number | null; mine: number | null; delta: number }
@@ -113,14 +119,16 @@ function stats(it: Item): Map<string, number> {
   }
   put('Armour', p.armour); put('Evasion Rating', p.evasion); put('Energy Shield', p.es); put('Block chance %', p.block); put('Spirit', p.spirit);
   put('Critical Hit Chance %', p.aps != null ? p.crit : null);
-  // Local mods are already inside the item's own numbers (DPS, crit, armour...), so they aren't counted twice.
-  const local = p.aps != null ? /Damage$|Attack Speed|Critical Hit Chance$/ : p.armour ?? p.evasion ?? p.es ? /Armour|Evasion|Energy Shield/ : null;
+  // Local mods are already inside the item's own numbers (DPS, crit, armour, block), so they aren't counted twice.
+  const local = p.aps != null ? LOCAL_WEAPON : p.armour ?? p.evasion ?? p.es ?? p.block ? LOCAL_DEFENCE : null;
   for (const md of it.mods) {
-    if (!md.values.length || (local && md.kind !== 'implicit' && local.test(md.text))) continue;
-    put(md.text.replace(/\d+(?:\.\d+)?/g, '#'), avg(md.values));
+    const label = md.text.replace(/\d+(?:\.\d+)?/g, '#');
+    if (md.values.length && !local?.test(label)) put(label, avg(md.values));
   }
   return m;
 }
+const LOCAL_WEAPON = /^(Adds # to # \w+ Damage|#% increased Physical Damage|#% increased Attack Speed|\+#% to Critical Hit Chance)$/;
+const LOCAL_DEFENCE = /^(\+# to (Armour|Evasion Rating|maximum Energy Shield)|#% increased (Armour|Evasion Rating|Energy Shield|Armour and Evasion|Armour and Energy Shield|Evasion and Energy Shield|Armour, Evasion and Energy Shield|Block chance))$/;
 /** Every stat either item has, biggest change first. */
 export function compare(next: Item, mine: Item): Diff[] {
   const a = stats(next), b = stats(mine);
