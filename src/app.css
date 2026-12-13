@@ -1,0 +1,128 @@
+@import '@fontsource/cinzel/500.css';
+@import '@fontsource/cinzel/700.css';
+@import '@fontsource/inter/400.css';
+@import '@fontsource/inter/500.css';
+@import '@fontsource/inter/600.css';
+
+:root {
+  --bg: #0c0906;
+  --bg2: #120d08;
+  --panel: #18120c;
+  --panel2: #211810;
+  --hover: #2a1f14;
+  --line: #3a2b1a;
+  --line2: #54402a;
+  --gold: #c9a45c;
+  --gold2: #ecd391;
+  --text: #e9dfca;
+  --muted: #9c8c72;
+  --faint: #6c5f4c;
+  --up: #7bd389;
+  --down: #e8735f;
+  --warn: #e3b341;
+  --rare: #f3e77a;
+  --unique: #c8763a;
+  --magic: #8c96ff;
+  --gem: #2fb5a8;
+  --currency: #c2b48e;
+  --radius: 10px;
+  --radius-sm: 6px;
+  /* One spacing scale (2026-12-13, owner: "general padding margin spacing ... applied on all screens"): 4/8/12/16/24
+     only. Row gaps 8, inside a panel 12, panel padding 16, between page sections and page padding 24. */
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-5: 24px;
+  /* Two control heights: compact (chips, table and icon buttons) and default (every field, button, select). */
+  --h-sm: 30px;
+  --h-md: 38px;
+  --shadow: 0 10px 30px rgba(0, 0, 0, 0.45);
+  --ease: cubic-bezier(0.2, 0.8, 0.2, 1);
+  color-scheme: dark;
+  font-family: Inter, 'Segoe UI', system-ui, sans-serif;
+  font-size: 14px;
+  line-height: 1.45;
+  color: var(--text);
+  background: var(--bg);
+}
+
+* { box-sizing: border-box; }
+html, body, #app { margin: 0; height: 100%; overflow: hidden; }
+body { background: radial-gradient(1200px 600px at 70% -10%, #2a1c0f 0%, transparent 60%), var(--bg); }
+h1, h2, h3, .display { font-family: Cinzel, Georgia, serif; font-weight: 700; letter-spacing: 0.02em; margin: 0; color: var(--gold2); }
+h1 { font-size: 22px; }
+h2 { font-size: 17px; }
+h3 { font-size: 14px; color: var(--gold); }
+a { color: var(--gold2); }
+::selection { background: #5a4220; }
+
+::-webkit-scrollbar { width: 10px; height: 10px; }
+::-webkit-scrollbar-thumb { background: #3a2b1a; border-radius: 10px; border: 2px solid var(--bg2); }
+::-webkit-scrollbar-track { background: transparent; }
+
+button, input, select { font: inherit; color: inherit; }
+button {
+  height: var(--h-md); padding: 0 14px; border-radius: var(--radius-sm); border: 1px solid var(--line2);
+  background: linear-gradient(#2a1f13, #1d150d); cursor: pointer; transition: background 0.15s, border-color 0.15s, transform 0.1s;
+  display: inline-flex; align-items: center; gap: 6px; white-space: nowrap;
+}
+button:hover { border-color: var(--gold); background: linear-gradient(#352617, #241a10); }
+button:active { transform: translateY(1px); }
+button:disabled { opacity: 0.5; cursor: default; }
+button.primary { border-color: #8c6a2e; background: linear-gradient(#a27b35, #7a5a22); color: #160f06; font-weight: 600; }
+button.primary:hover { background: linear-gradient(#b68b3e, #8a6727); }
+button.ghost { background: transparent; border-color: transparent; }
+button.ghost:hover { background: var(--hover); border-color: var(--line); }
+button.sm { height: var(--h-sm); padding: 0 10px; font-size: 13px; }
+button.icon { width: var(--h-md); padding: 0; justify-content: center; }
+button.sm.icon { width: var(--h-sm); }
+:focus-visible { outline: 2px solid var(--gold); outline-offset: 2px; }
+
+input:not([type]), input[type='text'], input[type='number'], input[type='search'], select, textarea {
+  height: var(--h-md); padding: 0 10px; border-radius: var(--radius-sm); border: 1px solid var(--line2); background: var(--bg2);
+  outline: none; transition: border-color 0.15s;
+}
+textarea { height: auto; padding: 10px; font: 12px/1.5 Consolas, monospace; resize: vertical; width: 100%; color: inherit; }
+input:focus, select:focus, textarea:focus { border-color: var(--gold); }
+input[type='checkbox'] { accent-color: var(--gold); width: 16px; height: 16px; }
+
+.panel { background: linear-gradient(180deg, var(--panel2), var(--panel)); border: 1px solid var(--line); border-radius: var(--radius); }
+.muted { color: var(--muted); }
+.faint { color: var(--faint); }
+.up { color: var(--up); }
+.down { color: var(--down); }
+.row { display: flex; align-items: center; gap: var(--space-2); }
+.row.wrap, .wrap { flex-wrap: wrap; row-gap: var(--space-2); }
+/* Page and panel rhythm, shared by every screen: pages own their outer padding, panels their inner one. */
+.page { padding: var(--space-5); display: flex; flex-direction: column; gap: var(--space-5); }
+.box { padding: var(--space-4); display: flex; flex-direction: column; gap: var(--space-3); min-width: 0; }
+.page p, .box p { margin: 0; }
+.check { display: inline-flex; align-items: center; gap: var(--space-2); cursor: pointer; }
+.grow { flex: 1; min-width: 0; }
+.chip {
+  display: inline-flex; align-items: center; gap: 4px; height: 22px; padding: 0 8px; border-radius: 999px; font-size: 12px;
+  background: #2b2013; border: 1px solid var(--line2); color: var(--gold2);
+}
+kbd {
+  display: inline-block; min-width: 22px; padding: 1px 6px; border-radius: 5px; border: 1px solid var(--line2);
+  border-bottom-width: 2px; background: #1b140c; font: 600 11px Inter, sans-serif; color: var(--gold2); text-align: center;
+}
+.fade-in { animation: fade 0.22s var(--ease); }
+@keyframes fade { from { opacity: 0; transform: translateY(4px); } to { opacity: 1; transform: none; } }
+.skeleton { background: linear-gradient(90deg, #1d150d 0%, #2a1f14 50%, #1d150d 100%); background-size: 200% 100%; animation: shimmer 1.2s infinite; border-radius: 6px; }
+@keyframes shimmer { from { background-position: 200% 0; } to { background-position: -200% 0; } }
+.rarity-Rare { color: var(--rare); }
+.rarity-Unique { color: var(--unique); }
+.rarity-Magic { color: var(--magic); }
+.rarity-Gem { color: var(--gem); }
+.rarity-Currency, .rarity-Normal { color: var(--currency); }
+table { border-collapse: collapse; width: 100%; }
+th { text-align: left; font-weight: 500; color: var(--muted); font-size: 12px; padding: 8px 10px; border-bottom: 1px solid var(--line); position: sticky; top: 0; background: var(--panel); z-index: 1; cursor: pointer; user-select: none; }
+td { padding: 6px 10px; border-bottom: 1px solid #241a10; }
+tbody tr { transition: background 0.12s; }
+tbody tr:hover { background: var(--hover); }
+.num { text-align: right; font-variant-numeric: tabular-nums; }
+.icon-img { width: 28px; height: 28px; object-fit: contain; flex: none; }
+.empty { padding: 40px; text-align: center; color: var(--muted); }
+.error { color: var(--down); }

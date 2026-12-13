@@ -1,0 +1,77 @@
+import type { Category, EconItem, Rates } from './types';
+
+/** Price in Divine Orbs -> readable "1.25 div" / "37 ex" / "0.42 ex". */
+export function price(div: number | null | undefined, rates: Rates, mode = 'adaptive'): string {
+  if (div == null || !isFinite(div)) return '—';
+  const ex = div * rates.exalted;
+  if (mode === 'exalted' || (mode === 'adaptive' && div < 1)) return `${num(ex)} ex`;
+  return `${num(div)} div`;
+}
+
+/** The other unit, for a small secondary line. */
+export function alt(div: number | null | undefined, rates: Rates): string {
+  if (div == null || !isFinite(div)) return '';
+  return div >= 1 ? `${num(div * rates.exalted)} ex` : `${num(div, 3)} div`;
+}
+
+export function num(n: number, small = 2): string {
+  const a = Math.abs(n);
+  if (a >= 1000) return n.toLocaleString('en-US', { maximumFractionDigits: 0 });
+  if (a >= 100) return n.toFixed(0);
+  if (a >= 10) return n.toFixed(1).replace(/\.0$/, '');
+  if (a >= 1) return n.toFixed(2).replace(/\.?0+$/, '');
+  return n.toFixed(small).replace(/\.?0+$/, '') || '0';
+}
+
+export function pct(n: number | null | undefined): string {
+  if (n == null || !isFinite(n)) return '—';
+  return `${n > 0 ? '+' : ''}${Math.abs(n) >= 100 ? n.toFixed(0) : n.toFixed(1)}%`;
+}
+
+/** Trade listing price -> Divine Orbs, using poe.ninja currency values. */
+export function toDiv(amount: number, currency: string, rates: Rates, currencyCat?: Category): number | null {
+  if (currency === 'divine') return amount;
+  if (currency === 'exalted') return amount / rates.exalted;
+  if (currency === 'chaos') return amount / rates.chaos;
+  const c = currencyCat?.items.find((i) => i.id === currency);
+  return c ? amount * c.value : null;
+}
+
+export function ago(iso: string | null | number): string {
+  if (iso == null) return '';
+  const t = typeof iso === 'number' ? iso * 1000 : Date.parse(iso);
+  const m = Math.max(0, Math.round((Date.now() - t) / 60000));
+  if (m < 60) return `${m}m ago`;
+  const h = Math.round(m / 60);
+  return h < 48 ? `${h}h ago` : `${Math.round(h / 24)}d ago`;
+}
+
+export const median = (xs: number[]) => {
+  if (!xs.length) return null;
+  const s = [...xs].sort((a, b) => a - b);
+  return s.length % 2 ? s[(s.length - 1) / 2] : (s[s.length / 2 - 1] + s[s.length / 2]) / 2;
+};
+
+/** One currency priced in another: `rate` of `other` per 1 item, and how that rate moved (%). */
+export interface Pair { other: EconItem; rate: number; ch24: number | null; ch7: number | null }
+
+/**
+ * The nearest pricier ("up") and cheaper ("down") traded currency for a currency item.
+ * Both prices are in Divine, so a pair's change is (1 + a) / (1 + b) - 1. Thin markets are skipped:
+ * poe.ninja lists some with no trades and a placeholder price.
+ */
+export function neighbours(item: EconItem, currency: EconItem[], change24: Record<string, number>, minVolume = 20) {
+  const ok = currency.filter((c) => c.id !== item.id && c.value > 0 && (c.volume ?? 0) >= minVolume);
+  const up = ok.filter((c) => c.value > item.value).sort((a, b) => a.value - b.value)[0];
+  const down = ok.filter((c) => c.value < item.value).sort((a, b) => b.value - a.value)[0];
+  const rel = (a: number | null | undefined, b: number | null | undefined) =>
+    a == null || b == null ? null : ((1 + a / 100) / (1 + b / 100) - 1) * 100;
+  const pair = (o: EconItem | undefined): Pair | undefined =>
+    o && {
+      other: o,
+      rate: item.value / o.value,
+      ch24: rel(change24[`Currency/${item.id}`], change24[`Currency/${o.id}`]),
+      ch7: rel(item.change, o.change),
+    };
+  return { up: pair(up), down: pair(down) };
+}

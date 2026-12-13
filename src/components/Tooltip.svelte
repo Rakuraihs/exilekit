@@ -1,0 +1,41 @@
+<script lang="ts">
+  /**
+   * One app-wide hover label: anything with a title, or an icon-only button with an aria-label, shows its text
+   * at once (the native title tooltip is slow and easy to miss). Kept inside the window.
+   */
+  let tip = $state<{ text: string; x: number; y: number } | null>(null);
+  let box = $state<HTMLDivElement>();
+  let el: Element | null = null;
+
+  function over(e: PointerEvent) {
+    const t = (e.target as Element).closest?.('[title], [data-tip], button.icon[aria-label], nav .item[aria-label]');
+    if (t === el) return;
+    el = t;
+    if (!t) { tip = null; return; }
+    const title = t.getAttribute('title');
+    if (title) { t.setAttribute('data-tip', title); t.removeAttribute('title'); } // no second, native tooltip
+    const text = t.getAttribute('data-tip') || t.getAttribute('aria-label');
+    if (!text) { tip = null; return; }
+    const r = t.getBoundingClientRect();
+    const side = t.closest('nav.collapsed'); // folded menu: label to the right of the icon
+    tip = side ? { text, x: r.right + 8, y: r.top + r.height / 2 } : { text, x: r.left + r.width / 2, y: r.bottom + 6 };
+  }
+  // Keep the label inside the window once its size is known.
+  $effect(() => {
+    if (!tip || !box) return;
+    const b = box.getBoundingClientRect();
+    box.style.left = `${Math.max(6, Math.min(innerWidth - b.width - 6, el?.closest('nav.collapsed') ? tip.x : tip.x - b.width / 2))}px`;
+    box.style.top = `${Math.max(6, Math.min(innerHeight - b.height - 6, el?.closest('nav.collapsed') ? tip.y - b.height / 2 : tip.y))}px`;
+  });
+</script>
+
+<svelte:window onpointerover={over} onpointerdown={() => (tip = null)} onblur={() => { tip = null; el = null; }} />
+{#if tip}<div class="tip" role="tooltip" bind:this={box}>{tip.text}</div>{/if}
+
+<style>
+  .tip {
+    position: fixed; left: -999px; top: -999px; z-index: 1000; max-width: 320px; padding: 5px 9px; border-radius: 6px;
+    background: #1f170e; border: 1px solid var(--line2); color: var(--text); font-size: 12.5px; line-height: 1.35;
+    box-shadow: var(--shadow); pointer-events: none; white-space: normal;
+  }
+</style>

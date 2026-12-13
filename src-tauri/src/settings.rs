@@ -1,0 +1,440 @@
+//! User settings, saved as JSON in the app config folder. Unknown/missing fields fall back to defaults.
+use serde::{Deserialize, Serialize};
+use std::collections::BTreeMap;
+use std::path::{Path, PathBuf};
+
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
+pub struct SavedSearch {
+    pub id: String,
+    pub name: String,
+    pub url: String,
+}
+
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
+pub struct Alert {
+    pub id: String,
+    /// "<category type>/<item id>"
+    pub key: String,
+    pub name: String,
+    /// above | below (price in exalted) | rise | drop (24h change in %)
+    pub rule: String,
+    pub value: f64,
+    #[serde(default = "yes")]
+    pub enabled: bool,
+    #[serde(default)]
+    pub last_fired: Option<i64>,
+}
+
+fn yes() -> bool {
+    true
+}
+
+/// Every hotkey action: id -> (label shown in Settings, screen it belongs to, default accelerator).
+/// Defaults follow poe2mt.com where it has the same feature.
+pub const ACTIONS: &[(&str, &str, &str, &str)] = &[
+    (
+        "price_check",
+        "Price check hovered item",
+        "Price Checker",
+        "Ctrl+E",
+    ),
+    ("economy", "Open Economy", "Economy", "Ctrl+CapsLock"),
+    (
+        "trade_link",
+        "Open hovered item on the trade site",
+        "Trade Links",
+        "Ctrl+Alt+E",
+    ),
+    ("movers", "Open Market Movers", "Market Movers", ""),
+    (
+        "show_app",
+        "Show / hide ExileKit",
+        "General",
+        "Ctrl+Shift+Space",
+    ),
+];
+
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
+#[serde(default)]
+pub struct Settings {
+    pub league: String,
+    pub hotkeys: BTreeMap<String, String>,
+    /// trade2 status filter: available | securable | online | onlineleague | any
+    pub trade_status: String,
+    /// Mod filter minimum, % of the item's own roll.
+    pub stat_min_pct: u32,
+    /// cursor | fixed
+    pub popup_mode: String,
+    pub popup_pos: Option<(i32, i32)>,
+    pub restore_clipboard: bool,
+    pub hotkeys_only_in_game: bool,
+    pub close_to_tray: bool,
+    pub watch: Vec<String>,
+    pub alerts: Vec<Alert>,
+    pub saved_searches: Vec<SavedSearch>,
+    pub currency_display: String,
+    /// Rebuild every profile's price filters whenever prices update.
+    pub filter_auto: bool,
+    /// Price-filter profiles (e.g. one per build), each with its own filters and tiers.
+    pub filter_profiles: Vec<FilterProfile>,
+    /// Main window zoom (1.0 = 100%); 0 = automatic by screen width.
+    pub ui_scale: f64,
+}
+
+/// A set of the user's filters that share one price-tier setup.
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
+#[serde(default)]
+pub struct FilterProfile {
+    pub name: String,
+    /// File names in the game's filter folder that get an ExileKit price copy.
+    pub sources: Vec<String>,
+    /// Price-filter tiers: price floor and look of each.
+    pub tiers: Vec<Tier>,
+    /// Category types (poe.ninja "type") left out.
+    pub skip: Vec<String>,
+    /// Minimap icon shape per category type; the tier sets the icon's colour and size. Missing: the tier's shape.
+    #[serde(default = "default_shapes")]
+    pub shapes: BTreeMap<String, String>,
+}
+
+/// One shape per kind of drop: uniques a star, gems a triangle, augments a diamond, each league mechanic its own.
+pub fn default_shapes() -> BTreeMap<String, String> {
+    [
+        ("Currency", "Circle"),
+        ("Fragments", "Square"),
+        ("Abyss", "Moon"),
+        ("UncutGems", "Triangle"),
+        ("LineageSupportGems", "Triangle"),
+        ("Essences", "Raindrop"),
+        ("SoulCores", "Diamond"),
+        ("Runes", "Diamond"),
+        ("Idols", "UpsideDownHouse"),
+        ("Ritual", "Kite"),
+        ("Expedition", "Pentagon"),
+        ("Delirium", "Cross"),
+        ("Breach", "Hexagon"),
+        ("Verisium", "Pentagon"),
+        ("Forgemarks", "Square"),
+        ("PrecursorTablets", "Square"),
+        ("UniqueWeapons", "Star"),
+        ("UniqueArmours", "Star"),
+        ("UniqueAccessories", "Star"),
+        ("UniqueFlasks", "Star"),
+        ("UniqueCharms", "Star"),
+        ("UniqueJewels", "Star"),
+        ("UniqueSanctumRelics", "Star"),
+        ("UniqueTablets", "Star"),
+    ]
+    .into_iter()
+    .map(|(k, v)| (k.to_string(), v.to_string()))
+    .collect()
+}
+
+impl Default for FilterProfile {
+    fn default() -> Self {
+        Self {
+            name: "My builds".into(),
+            sources: Vec::new(),
+            tiers: default_tiers(),
+            skip: Vec::new(),
+            shapes: default_shapes(),
+        }
+    }
+}
+
+/// One price-filter tier: items worth at least `min` (in `unit`) get this look.
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
+#[serde(default)]
+pub struct Tier {
+    pub name: String,
+    /// Price floor in `unit`. A Divine floor follows the Divine price, so "1 div" stays 1 Divine.
+    pub min: f64,
+    /// ex | div
+    pub unit: String,
+    /// poe.ninja category type this tier belongs to; "" = the default ladder, used by every category without its own.
+    pub cat: String,
+    pub font: u8,
+    pub text: [u8; 4],
+    pub border: [u8; 4],
+    pub bg: [u8; 4],
+    /// 0 = no sound, else the game's alert sound 1-16.
+    pub sound: u8,
+    pub volume: u16,
+    /// Sound file in the game's filter folder (CustomAlertSound); replaces `sound` when set.
+    pub custom_sound: String,
+    /// Beam colour, "" = no beam.
+    pub beam: String,
+    pub beam_temp: bool,
+    /// Minimap icon size 0 (large) - 2 (small), -1 = no icon.
+    pub icon_size: i8,
+    pub icon_color: String,
+    pub icon_shape: String,
+}
+
+impl Tier {
+    /// The floor in exalted at `ex_per_div`.
+    pub fn floor_ex(&self, ex_per_div: f64) -> f64 {
+        if self.unit == "div" {
+            self.min * ex_per_div
+        } else {
+            self.min
+        }
+    }
+}
+
+impl Default for Tier {
+    fn default() -> Self {
+        Self {
+            name: "New tier".into(),
+            min: 1.0,
+            unit: "ex".into(),
+            cat: String::new(),
+            font: 40,
+            text: [255, 255, 255, 255],
+            border: [255, 255, 255, 255],
+            bg: [40, 40, 40, 240],
+            sound: 0,
+            volume: 300,
+            custom_sound: String::new(),
+            beam: String::new(),
+            beam_temp: false,
+            icon_size: -1,
+            icon_color: "White".into(),
+            icon_shape: "Circle".into(),
+        }
+    }
+}
+
+/// The default ladder: four Divine ranges and three Exalted ranges, louder and brighter as the price climbs.
+pub fn default_tiers() -> Vec<Tier> {
+    type Rgb = [u8; 4];
+    #[allow(clippy::type_complexity)]
+    let rows: [(
+        &str,
+        f64,
+        &str,
+        u8,
+        Rgb,
+        Rgb,
+        Rgb,
+        u8,
+        &str,
+        bool,
+        i8,
+        &str,
+        &str,
+    ); 7] = [
+        // Summit Pastel, the default theme (the UI's Themes restyle it in one click).
+        (
+            "Mirror tier",
+            50.0,
+            "div",
+            45,
+            [27, 21, 48, 255],
+            [255, 255, 255, 255],
+            [255, 119, 168, 255],
+            6,
+            "Pink",
+            false,
+            0,
+            "Pink",
+            "Star",
+        ),
+        (
+            "Huge",
+            10.0,
+            "div",
+            45,
+            [255, 119, 168, 255],
+            [255, 119, 168, 255],
+            [27, 21, 48, 255],
+            6,
+            "Pink",
+            false,
+            0,
+            "Pink",
+            "Diamond",
+        ),
+        (
+            "Big",
+            5.0,
+            "div",
+            45,
+            [183, 156, 255, 255],
+            [183, 156, 255, 255],
+            [42, 31, 79, 255],
+            1,
+            "Purple",
+            false,
+            0,
+            "Purple",
+            "Star",
+        ),
+        (
+            "Divine+",
+            1.0,
+            "div",
+            44,
+            [92, 225, 230, 255],
+            [92, 225, 230, 255],
+            [29, 42, 79, 255],
+            1,
+            "Cyan",
+            false,
+            1,
+            "Cyan",
+            "Triangle",
+        ),
+        (
+            "Good",
+            30.0,
+            "ex",
+            42,
+            [166, 240, 198, 255],
+            [95, 191, 143, 255],
+            [27, 36, 64, 255],
+            2,
+            "Green",
+            true,
+            1,
+            "Green",
+            "Triangle",
+        ),
+        (
+            "Decent",
+            10.0,
+            "ex",
+            40,
+            [214, 209, 245, 255],
+            [107, 100, 150, 255],
+            [23, 29, 51, 255],
+            2,
+            "",
+            false,
+            2,
+            "Purple",
+            "Circle",
+        ),
+        (
+            "Worth a look",
+            3.0,
+            "ex",
+            38,
+            [176, 171, 212, 255],
+            [77, 72, 112, 255],
+            [20, 24, 41, 255],
+            0,
+            "",
+            false,
+            2,
+            "Grey",
+            "Circle",
+        ),
+    ];
+    rows.iter()
+        .map(
+            |&(
+                name,
+                min,
+                unit,
+                font,
+                text,
+                border,
+                bg,
+                sound,
+                beam,
+                beam_temp,
+                icon_size,
+                color,
+                shape,
+            )| Tier {
+                name: name.into(),
+                min,
+                unit: unit.into(),
+                font,
+                text,
+                border,
+                bg,
+                sound,
+                volume: if sound == 2 { 200 } else { 300 },
+                beam: beam.into(),
+                beam_temp,
+                icon_size,
+                icon_color: color.into(),
+                icon_shape: shape.into(),
+                ..Default::default()
+            },
+        )
+        .collect()
+}
+
+impl Default for Settings {
+    fn default() -> Self {
+        Self {
+            league: "Conquerors of Wraeclast".into(),
+            hotkeys: ACTIONS
+                .iter()
+                .map(|(id, _, _, k)| (id.to_string(), k.to_string()))
+                .collect(),
+            trade_status: "available".into(),
+            stat_min_pct: 90,
+            popup_mode: "cursor".into(),
+            popup_pos: None,
+            restore_clipboard: true,
+            hotkeys_only_in_game: true,
+            close_to_tray: true,
+            watch: Vec::new(),
+            alerts: Vec::new(),
+            saved_searches: Vec::new(),
+            currency_display: "adaptive".into(),
+            filter_auto: false,
+            filter_profiles: vec![FilterProfile::default()],
+            ui_scale: 0.0,
+        }
+    }
+}
+
+impl Settings {
+    pub fn load(path: &Path) -> Self {
+        let mut s: Settings = std::fs::read_to_string(path)
+            .ok()
+            .and_then(|t| serde_json::from_str(&t).ok())
+            .unwrap_or_default();
+        for (id, _, _, k) in ACTIONS {
+            s.hotkeys
+                .entry(id.to_string())
+                .or_insert_with(|| k.to_string());
+        }
+        s
+    }
+
+    /// Write to a temp file, then rename, so a crash mid-write never leaves a half file.
+    pub fn save(&self, path: &Path) -> std::io::Result<()> {
+        if let Some(dir) = path.parent() {
+            std::fs::create_dir_all(dir)?;
+        }
+        let tmp: PathBuf = path.with_extension("json.tmp");
+        std::fs::write(&tmp, serde_json::to_vec_pretty(self)?)?;
+        std::fs::rename(tmp, path)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn round_trip_and_defaults() {
+        let dir = std::env::temp_dir().join(format!("exilekit-test-{}", std::process::id()));
+        let p = dir.join("settings.json");
+        let mut s = Settings::default();
+        s.watch.push("Currency/divine".into());
+        s.save(&p).unwrap();
+        assert_eq!(Settings::load(&p), s);
+        std::fs::write(&p, r#"{"league":"Standard"}"#).unwrap();
+        let l = Settings::load(&p);
+        assert_eq!(l.league, "Standard");
+        assert_eq!(l.hotkeys["price_check"], "Ctrl+E");
+        std::fs::remove_dir_all(dir).unwrap();
+    }
+}

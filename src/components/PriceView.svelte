@@ -1,0 +1,245 @@
+<script lang="ts">
+  import { untrack } from 'svelte';
+  import { api } from '../lib/api';
+  import { forecast, type Forecast } from '../lib/forecast';
+  import { ago, alt, median, num, pct, price, toDiv } from '../lib/format';
+  import { app, category, saveSettings, toggleWatch, uid } from '../lib/store.svelte';
+  import type { PriceResult, SearchSpec, TradeResult } from '../lib/types';
+  import CurrencyPairs from './CurrencyPairs.svelte';
+  import Spark from './Spark.svelte';
+
+  let { result, compact = false }: { result: PriceResult; compact?: boolean } = $props();
+
+  let spec = $state<SearchSpec | null>(null);
+  let trade = $state<TradeResult | null>(null);
+  let tradeError = $state<string | null>(null);
+  let searching = $state(false);
+  let fc = $state<Forecast | null>(null);
+  let saved = $state(false);
+  let alertOpen = $state(false);
+  let alertRule = $state<'above' | 'below' | 'rise' | 'drop'>('below');
+  let alertValue = $state(0);
+  let alertAdded = $state(false);
+
+  const it = $derived(result.item);
+  const rates = $derived(result.rates.exalted ? result.rates : (app.econ?.snapshot.rates ?? { exalted: 1, chaos: 1 }));
+  const hit = $derived(result.ninja[0] ?? null);
+  const mode = $derived(app.settings?.currency_display ?? 'adaptive');
+  const watched = $derived(hit ? (app.settings?.watch ?? []).includes(hit.key) : false);
+
+  $effect(() => {
+    spec = result.spec ? structuredClone($state.snapshot(result.spec)) : null;
+    trade = result.trade;
+    tradeError = result.trade_error;
+    saved = false;
+    alertOpen = false;
+    alertAdded = false;
+    fc = null;
+    const h = result.ninja[0];
+    if (h) {
+      alertValue = Math.round(h.item.value * untrack(() => rates.exalted) * 10) / 10;
+      api.series(h.key).then((s) => (fc = forecast(s?.times ?? [], s?.values ?? [], h.item.spark)));
+    }
+  });
+
+  const listingDiv = $derived(
+    (trade?.listings ?? []).map((l) => toDiv(l.amount, l.currency, rates, category('Currency'))).filter((v): v is number => v != null),
+  );
+  const estimate = $derived(median(listingDiv.slice(0, 5)));
+
+  async function search() {
+    if (!spec) return;
+    searching = true;
+    tradeError = null;
+    try {
+      trade = await api.tradeSearch($state.snapshot(spec));
+    } catch (e) {
+      tradeError = String(e);
+    } finally {
+      searching = false;
+    }
+  }
+
+  async function saveSearch() {
+    if (!trade || !app.settings) return;
+    const name = it.rarity === 'Unique' ? it.name : `${it.rarity} ${it.base}`;
+    await saveSettings({ saved_searches: [...app.settings.saved_searches, { id: uid(), name, url: trade.url }] });
+    saved = true;
+  }
+
+  async function addAlert() {
+    if (!hit || !app.settings) return;
+    const a = { id: uid(), key: hit.key, name: hit.item.name, rule: alertRule, value: alertValue, enabled: true, last_fired: null };
+    await saveSettings({ alerts: [...app.settings.alerts, a] });
+    alertOpen = false;
+    alertAdded = true;
+  }
+
+  const kindLabel: Record<string, string> = { implicit: 'Implicit', rune: 'Augment', enchant: 'Enchant', crafted: 'Crafted', fractured: 'Fractured', desecrated: 'Desecrated' };
+</script>
+
+<div class="pv fade-in" class:compact>
+  <div class="head">
+    <div class="grow">
+      <div class="name rarity-{it.rarity}">{it.name}</div>
+      {#if it.base && it.base !== it.name}<div class="base rarity-{it.rarity}">{it.base}</div>{/if}
+      <div class="meta muted">
+        {it.class}{#if it.ilvl} · iLvl {it.ilvl}{/if}{#if it.level} · Level {it.level}{/if}{#if it.waystone_tier} · Tier {it.waystone_tier}{/if}{#if it.quality} · Q{it.quality}%{/if}
+        {#if it.corrupted}<span class="chip corrupt">Corrupted</span>{/if}
+      </div>
+    </div>
+    {#if hit?.item.icon}<img class="big-icon" src={hit.item.icon} alt="" />{/if}
+  </div>
+
+  {#if hit}
+    <div class="price-box panel">
+      <div class="row">
+        <div class="grow">
+          <div class="label muted">poe.ninja price{#if it.stack && it.stack > 1} · each{/if}</div>
+          <div class="price display">{price(hit.item.value, rates, mode)}</div>
+          <div class="faint">{alt(hit.item.value, rates)}{#if it.stack && it.stack > 1} · stack of {it.stack} = <b class="gold">{price(hit.item.value * it.stack, rates, mode)}</b>{/if}</div>
+          {#if hit.category === 'Currency'}<CurrencyPairs item={hit.item} />{/if}
+        </div>
+        <Spark values={hit.item.spark} width={96} height={36} />
+      </div>
+      <div class="stats">
+        <div><span class="muted">24 h</span> <b class:up={(hit.change24 ?? 0) > 0} class:down={(hit.change24 ?? 0) < 0}>{pct(hit.change24)}</b></div>
+        <div><span class="muted">7 d</span> <b class:up={(hit.item.change ?? 0) > 0} class:down={(hit.item.change ?? 0) < 0}>{pct(hit.item.change)}</b></div>
+        {#if hit.item.volume != null}<div><span class="muted">Volume</span> <b>{price(hit.item.volume, rates)}</b></div>{/if}
+        {#if hit.item.listings != null}<div><span class="muted">Listed</span> <b>{hit.item.listings}</b></div>{/if}
+      </div>
+      {#if fc}
+        <div class="fc fc-{fc.dir}" title="Trend line through the last {fc.basis === 'hourly' ? '48 hours' : '7 days'}, extended 24 h. Not advice.">
+          {fc.dir === 'up' ? '▲ Likely rising' : fc.dir === 'down' ? '▼ Likely falling' : '● Holding steady'}
+          <span class="muted">· trend {pct(fc.pct24)} next 24 h · confidence {Math.round(fc.confidence * 100)}%</span>
+        </div>
+      {/if}
+      {#if result.ninja.length > 1}
+        <div class="variants muted">Other variants: {#each result.ninja.slice(1, 4) as v (v.key)}<span class="chip">{v.item.variant ?? v.category} {price(v.item.value, rates, mode)}</span>{/each}</div>
+      {/if}
+      <div class="row actions">
+        <button class="sm" onclick={() => toggleWatch(hit.key)}>{watched ? '★ Watching' : '☆ Watch'}</button>
+        <button class="sm" onclick={() => (alertOpen = !alertOpen)}>🔔 Alert</button>
+      </div>
+      {#if alertOpen}
+        <div class="row alert-form fade-in">
+          <select bind:value={alertRule}>
+            <option value="below">Price below (ex)</option>
+            <option value="above">Price above (ex)</option>
+            <option value="rise">Rises by % in 24 h</option>
+            <option value="drop">Drops by % in 24 h</option>
+          </select>
+          <input type="number" step="any" bind:value={alertValue} style="width:90px" />
+          <button class="sm primary" onclick={addAlert}>Add</button>
+        </div>
+      {:else if alertAdded}
+        <p class="muted alert-form fade-in">Alert added. It works without Watch; manage it on Price Alerts.</p>
+      {/if}
+    </div>
+  {/if}
+
+  {#if spec}
+    <div class="panel filters">
+      <div class="row"><h3 class="grow">Trade search</h3>
+        <select class="sm-select" bind:value={spec.status} title="Which listings to search">
+          <option value="available">Instant buyout + in person</option>
+          <option value="securable">Instant buyout only</option>
+          <option value="online">In person (online)</option>
+          <option value="any">Any</option>
+        </select>
+      </div>
+      <div class="flt">
+        {#if spec.pdps_min != null}
+          <label class="f"><input type="checkbox" bind:checked={spec.use_pdps} /> <span class="grow">Physical DPS</span> <span class="muted">min</span><input type="number" bind:value={spec.pdps_min} /></label>
+        {/if}
+        {#if spec.edps_min != null}
+          <label class="f"><input type="checkbox" bind:checked={spec.use_edps} /> <span class="grow">Elemental DPS</span> <span class="muted">min</span><input type="number" bind:value={spec.edps_min} /></label>
+        {/if}
+        {#if spec.ilvl_min != null}
+          <label class="f"><input type="checkbox" bind:checked={spec.use_ilvl} /> <span class="grow">Item level</span> <span class="muted">min</span><input type="number" bind:value={spec.ilvl_min} /></label>
+        {/if}
+        {#if spec.base && spec.category}
+          <label class="f"><input type="checkbox" bind:checked={spec.use_base} /> <span class="grow">Only base <b>{spec.base}</b></span></label>
+        {/if}
+        {#each spec.stats as s (s.id + s.text)}
+          <label class="f" class:off={!s.enabled}>
+            <input type="checkbox" bind:checked={s.enabled} />
+            <span class="grow">{#if kindLabel[s.kind]}<span class="kind">{kindLabel[s.kind]}</span>{/if}{s.text}</span>
+            {#if s.min != null}<span class="muted">min</span><input type="number" step="any" bind:value={s.min} />{/if}
+          </label>
+        {/each}
+        {#each spec.unmatched as u (u)}<div class="f off faint" title="No trade filter matches this line">{u}</div>{/each}
+      </div>
+      <div class="row"><button class="primary sm" onclick={search} disabled={searching}>{searching ? 'Searching…' : 'Search again'}</button></div>
+    </div>
+  {/if}
+
+  {#if tradeError}<div class="error panel pad">{tradeError}</div>{/if}
+
+  {#if trade}
+    <div class="panel trade">
+      <div class="row">
+        <div class="grow">
+          <div class="label muted">{trade.total} listed · cheapest {Math.min(5, listingDiv.length)}</div>
+          <div class="price display">{estimate != null ? `≈ ${price(estimate, rates, mode)}` : 'No listings'}</div>
+        </div>
+        <button class="sm" onclick={() => api.openUrl(trade!.url)}>Open on trade ↗</button>
+        <button class="sm" onclick={saveSearch} disabled={saved}>{saved ? 'Saved' : 'Save search'}</button>
+      </div>
+      <div class="listings">
+        {#each trade.listings as l, i (i)}
+          {@const d = listingDiv[i]}
+          <div class="lrow">
+            <b class="gold">{num(l.amount)} {l.currency}</b>
+            {#if d != null && l.currency !== 'exalted'}<span class="faint">({price(d, rates, 'exalted')})</span>{/if}
+            <span class="grow"></span>
+            <span class="faint">{l.account ?? ''}</span>
+            <span class="muted">{ago(l.indexed)}</span>
+          </div>
+        {/each}
+      </div>
+    </div>
+  {/if}
+
+  {#if !compact && it.mods.length}
+    <div class="panel mods">
+      {#each it.mods as m, i (i)}
+        <div class="mod"><span class="grow">{m.text}</span>{#if m.tier}<span class="chip" title={m.affix ?? ''}>T{m.tier}</span>{/if}{#if kindLabel[m.kind]}<span class="faint">{kindLabel[m.kind]}</span>{/if}</div>
+      {/each}
+    </div>
+  {/if}
+</div>
+
+<style>
+  .pv { display: flex; flex-direction: column; gap: 10px; }
+  .head { display: flex; gap: 10px; align-items: flex-start; }
+  .name { font: 700 18px Cinzel, serif; }
+  .base { font-size: 14px; opacity: 0.85; }
+  .meta { font-size: 12px; margin-top: 4px; display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
+  .corrupt { color: var(--down); border-color: #6b2a20; }
+  .big-icon { width: 52px; height: 52px; object-fit: contain; }
+  .panel { padding: 12px; }
+  .pad { padding: 10px 12px; }
+  .label { font-size: 12px; }
+  .price { font-size: 26px; color: var(--gold2); line-height: 1.2; }
+  .gold { color: var(--gold2); }
+  .stats { display: flex; gap: 16px; margin-top: 10px; font-size: 13px; flex-wrap: wrap; }
+  .fc { margin-top: 10px; font-size: 13px; padding: 6px 10px; border-radius: 6px; background: #1a130c; border: 1px solid var(--line); }
+  .fc-up { color: var(--up); } .fc-down { color: var(--down); } .fc-flat { color: var(--currency); }
+  .variants { margin-top: 8px; font-size: 12px; display: flex; gap: 6px; flex-wrap: wrap; align-items: center; }
+  .actions { margin-top: 10px; }
+  .alert-form { margin-top: 8px; }
+  .filters h3 { margin: 0; }
+  .sm-select { height: 28px; font-size: 12px; }
+  .flt { display: flex; flex-direction: column; gap: 2px; margin: 10px 0; }
+  .f { display: flex; align-items: center; gap: 8px; padding: 4px 6px; border-radius: 6px; font-size: 13px; cursor: pointer; }
+  .f:hover { background: var(--hover); }
+  .f.off { opacity: 0.55; }
+  .f input[type='number'] { width: 72px; height: 26px; }
+  .kind { font-size: 10px; text-transform: uppercase; color: var(--muted); margin-right: 6px; letter-spacing: 0.05em; }
+  .listings { margin-top: 8px; display: flex; flex-direction: column; }
+  .lrow { display: flex; gap: 8px; align-items: center; padding: 5px 2px; border-top: 1px solid #241a10; font-size: 13px; }
+  .mods { display: flex; flex-direction: column; gap: 4px; font-size: 13px; color: #b9b2ff; }
+  .mod { display: flex; gap: 8px; align-items: center; }
+  .compact .price { font-size: 24px; }
+</style>
