@@ -4,6 +4,13 @@ All notable changes to ExileKit. Format: [Keep a Changelog](https://keepachangel
 
 ## [Unreleased]
 
+## [0.2.1] - 2026-12-13
+
+### Added
+- Upgrade compare: Ctrl+E an item you wear and press "This is mine". From then on every item for that slot shows,
+  below its price, what it has more or less than yours: life, resistances, attributes, weapon DPS, armour, evasion,
+  energy shield and every other stat. One item per slot, two rings (switch Ring 1 / Ring 2). Forget it any time.
+
 ## [0.2.0] - 2026-12-13
 
 ### Added
