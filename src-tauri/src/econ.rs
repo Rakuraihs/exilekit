@@ -116,6 +116,7 @@ struct State {
     history: Option<Arc<History>>,
     league: String,
     fetched: Option<Instant>,
+    gems: Option<Arc<HashMap<String, String>>>,
 }
 
 pub fn slug(league: &str) -> String {
@@ -218,6 +219,30 @@ impl Econ {
                 st.snap.clone().ok_or(e)
             }
         }
+    }
+
+    /// Gem id -> in-game name ("gems.json", made by the data workflow from RePoE's export of the game data).
+    pub async fn gem_names(&self) -> Arc<HashMap<String, String>> {
+        #[derive(Deserialize, Default)]
+        struct Gems {
+            #[serde(default)]
+            names: HashMap<String, String>,
+        }
+        if let Some(g) = self.state.read().unwrap().gems.clone() {
+            return g;
+        }
+        let got = self.get_json::<Gems>("gems.json").await;
+        let ok = got.is_ok();
+        let g = Arc::new(
+            got.ok()
+                .or_else(|| self.cached("gems.json"))
+                .unwrap_or_default()
+                .names,
+        );
+        if ok {
+            self.state.write().unwrap().gems = Some(g.clone());
+        }
+        g
     }
 
     pub fn history(&self) -> Option<Arc<History>> {

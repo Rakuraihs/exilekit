@@ -6,6 +6,7 @@ mod filter;
 mod gamesound;
 mod input;
 mod item;
+mod leveling;
 mod settings;
 mod trade;
 mod whisper;
@@ -50,6 +51,8 @@ struct AppState {
     popup_shown_at: Mutex<Option<Instant>>,
     /// Pinned popup windows ("pin-N") and the price result each one shows.
     pins: Mutex<HashMap<String, serde_json::Value>>,
+    /// Newest (character, level) seen in the game's log.
+    level: Mutex<Option<(String, u32)>>,
     pin_seq: std::sync::atomic::AtomicU32,
     filter_status: Mutex<Option<FilterStatus>>,
 }
@@ -150,17 +153,22 @@ fn whisper_sound() {
 }
 
 /// A buy whisper arrived: put the overlay where it was left (or top centre) and hand it the whisper.
-fn on_whisper(app: &AppHandle, wh: whisper::Whisper) {
-    let Some(w) = app.get_webview_window("whisper") else {
-        return;
-    };
+/// Shows an overlay window (whisper, leveling) where it was last moved to, else top centre of the main screen,
+/// without taking focus from the game.
+fn show_overlay(
+    app: &AppHandle,
+    label: &str,
+    pos: Option<(i32, i32)>,
+    y: i32,
+) -> Option<tauri::WebviewWindow> {
+    let w = app.get_webview_window(label)?;
     if !w.is_visible().unwrap_or(false) {
-        let pos = settings(app).whisper_pos.or_else(|| {
+        let pos = pos.or_else(|| {
             let m = w.primary_monitor().ok()??;
             let size = w.outer_size().ok()?;
             Some((
                 m.position().x + (m.size().width as i32 - size.width as i32) / 2,
-                m.position().y + 80,
+                m.position().y + y,
             ))
         });
         if let Some((x, y)) = pos {
@@ -168,8 +176,73 @@ fn on_whisper(app: &AppHandle, wh: whisper::Whisper) {
         }
         show_no_activate(&w);
     }
-    let _ = w.emit_to("whisper", "whisper", wh);
-    whisper_sound();
+    Some(w)
+}
+
+fn on_whisper(app: &AppHandle, wh: whisper::Whisper) {
+    if let Some(w) = show_overlay(app, "whisper", settings(app).whisper_pos, 80) {
+        let _ = w.emit_to("whisper", "whisper", wh);
+        whisper_sound();
+    }
+}
+
+/// A level-up in the game's log: remember it and, if on, pop the leveling helper up for a few seconds.
+fn on_level(app: &AppHandle, lv: (String, u32)) {
+    *app.state::<AppState>().level.lock().unwrap() = Some(lv);
+    let s = settings(app);
+    if s.level_overlay {
+        if let Some(w) = show_overlay(app, "level", s.level_pos, 240) {
+            let _ = w.emit_to("level", "level-show", true);
+        }
+    }
+}
+
+#[derive(Serialize)]
+struct LevelInfo {
+    level: Option<(String, u32)>,
+    guides: Vec<leveling::Guide>,
+    dir: String,
+}
+
+/// The build-planner guides with in-game gem names, and the character's level from the game's log.
+#[tauri::command]
+async fn leveling(app: AppHandle) -> LevelInfo {
+    let names = app.state::<AppState>().econ.gem_names().await;
+    let dir = app
+        .path()
+        .document_dir()
+        .map(|d| {
+            d.join("My Games")
+                .join("Path of Exile 2")
+                .join("BuildPlanner")
+        })
+        .unwrap_or_default();
+    let mut level = app.state::<AppState>().level.lock().unwrap().clone();
+    if level.is_none() {
+        level = tauri::async_runtime::spawn_blocking(|| {
+            whisper::log_path().and_then(|p| leveling::last_level(&p))
+        })
+        .await
+        .ok()
+        .flatten();
+        *app.state::<AppState>().level.lock().unwrap() = level.clone();
+    }
+    let d = dir.clone();
+    let guides = tauri::async_runtime::spawn_blocking(move || leveling::guides(&d, &names))
+        .await
+        .unwrap_or_default();
+    LevelInfo {
+        level,
+        guides,
+        dir: dir.display().to_string(),
+    }
+}
+
+#[tauri::command]
+fn hide_level(app: AppHandle) {
+    if let Some(w) = app.get_webview_window("level") {
+        let _ = w.hide();
+    }
 }
 
 /// "Start with Windows": the state lives in Windows itself (the user's Run entry), not in settings.json.
@@ -325,6 +398,16 @@ fn on_hotkey(app: &AppHandle, sc: &Shortcut) {
             });
         }
         "economy" | "movers" => show_main(&app, Some(&action)),
+        "leveling" => match app.get_webview_window("level") {
+            Some(w) if w.is_visible().unwrap_or(false) => {
+                let _ = w.hide();
+            }
+            _ => {
+                if let Some(w) = show_overlay(&app, "level", settings(&app).level_pos, 240) {
+                    let _ = w.emit_to("level", "level-show", false);
+                }
+            }
+        },
         "show_app" => {
             if let Some(w) = app.get_webview_window("main") {
                 if w.is_visible().unwrap_or(false) && w.is_focused().unwrap_or(false) {
@@ -1034,6 +1117,7 @@ fn main() {
                 recent: Mutex::new(Vec::new()),
                 popup_shown_at: Mutex::new(None),
                 pins: Mutex::new(HashMap::new()),
+                level: Mutex::new(None),
                 pin_seq: std::sync::atomic::AtomicU32::new(1),
                 filter_status: Mutex::new(None),
             });
@@ -1142,12 +1226,51 @@ fn main() {
                     }
                 }
             });
-            let h5 = handle.clone();
+            let level_w = WebviewWindowBuilder::new(
+                app,
+                "level",
+                WebviewUrl::App("index.html#/level".into()),
+            )
+            .title("ExileKit leveling")
+            .decorations(false)
+            .always_on_top(true)
+            .skip_taskbar(true)
+            .resizable(false)
+            .inner_size(360.0, 200.0)
+            .visible(false)
+            .focused(false)
+            .build()?;
+            let h7 = handle.clone();
+            level_w.on_window_event(move |e| {
+                if let WindowEvent::Moved(p) = e {
+                    let changed = {
+                        let st = h7.state::<AppState>();
+                        let mut s = st.settings.lock().unwrap();
+                        let c = s.level_pos != Some((p.x, p.y));
+                        if c {
+                            s.level_pos = Some((p.x, p.y));
+                        }
+                        c
+                    };
+                    if changed {
+                        persist(&h7);
+                    }
+                }
+            });
+            let h6 = handle.clone();
             std::thread::spawn(move || {
-                let h6 = h5.clone();
                 whisper::watch(
-                    move |w| on_whisper(&h6, w),
-                    move || settings(&h5).whisper_alerts,
+                    move |line| {
+                        if let Some(lv) = leveling::level_up(line) {
+                            on_level(&h6, lv);
+                        } else if settings(&h6).whisper_alerts {
+                            if let Some(w) = whisper::parse(line) {
+                                on_whisper(&h6, w);
+                            }
+                        }
+                    },
+                    // Level-ups are always followed (the helper's level); whispers only when turned on.
+                    || true,
                 )
             });
 
@@ -1206,6 +1329,8 @@ fn main() {
             install_update,
             hide_whisper,
             whisper_log,
+            leveling,
+            hide_level,
             autostart,
             set_autostart,
             app_info

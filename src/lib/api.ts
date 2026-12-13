@@ -1,4 +1,4 @@
-import type { ActionInfo, FilterEntry, FilterInfo, EconView, PriceResult, SearchSpec, Series, Settings, TradeResult, UpdateInfo } from './types';
+import type { ActionInfo, FilterEntry, FilterInfo, EconView, PriceResult, SearchSpec, Series, Settings, TradeResult, UpdateInfo, LevelInfo } from './types';
 import { mock } from './mock';
 
 /** True inside the Tauri app; false in a plain browser (UI preview uses mock data). */
@@ -45,6 +45,8 @@ export const api = {
   hidePopup: () => call<void>('hide_popup'),
   hideWhisper: () => call<void>('hide_whisper'),
   whisperLog: () => call<string>('whisper_log'),
+  leveling: () => call<LevelInfo>('leveling'),
+  hideLevel: () => call<void>('hide_level'),
   autostart: () => call<boolean>('autostart'),
   setAutostart: (on: boolean) => call<void>('set_autostart', { on }),
   pinPopup: (result: PriceResult) => call<void>('pin_popup', { result }),

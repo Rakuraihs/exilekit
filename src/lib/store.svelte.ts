@@ -1,7 +1,7 @@
 import { api, on } from './api';
 import type { Category, EconItem, EconView, Settings } from './types';
 
-export type Page = 'dashboard' | 'price' | 'economy' | 'movers' | 'trade' | 'alerts' | 'filter' | 'settings';
+export type Page = 'dashboard' | 'price' | 'economy' | 'movers' | 'trade' | 'alerts' | 'filter' | 'leveling' | 'settings';
 
 export const app = $state({
   page: 'dashboard' as Page,

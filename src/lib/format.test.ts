@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { compare, modKey, roll, slotOf } from './format';
+import { compare, modKey, roll, slotOf, stageAt, stageDiff } from './format';
 import type { Item } from './types';
 
 const mod = (values: number[], ranges: ([number, number] | null)[]) => ({ text: '', kind: 'explicit', values, ranges, tier: null, affix: null });
@@ -50,5 +50,25 @@ describe('compare', () => {
     expect(slotOf(a([]))).toBe('Body Armours');
     expect(slotOf(item({ class: 'Stackable Currency', rarity: 'Currency' }))).toBeNull();
     expect(slotOf(item({ class: 'Charms', rarity: 'Magic' }))).toBeNull();
+  });
+});
+
+describe('leveling stages', () => {
+  const st = (label: string, from: number, skills: [string, ...string[]][], passives = 10) =>
+    ({ label, from, to: null, passives, skills: skills.map(([gem, ...supports]) => ({ gem, supports })) });
+  const g = { key: 'k', title: 't', author: 'a', link: '', modified: 0, stages: [
+    st('1-40', 1, [['Earthquake', 'Rapid Attacks I', 'Short Fuse I'], ['Boneshatter', 'Impact Shockwave']], 74),
+    st('41-65', 41, [['Earthquake', 'Rapid Attacks II', 'Short Fuse I'], ['Leap Slam']], 115)] };
+  it('picks the stage that has started', () => {
+    expect(stageAt(g, 26).cur?.label).toBe('1-40');
+    expect(stageAt(g, 26).next?.label).toBe('41-65');
+    expect(stageAt(g, 41).cur?.label).toBe('41-65');
+    expect(stageAt(g, 41).next).toBeNull();
+  });
+  it('lists new, dropped and swapped gems', () => {
+    expect(stageDiff(g.stages[0], g.stages[1])).toEqual({
+      added: [{ gem: 'Leap Slam', supports: [] }], dropped: ['Boneshatter'],
+      changed: [{ gem: 'Earthquake', add: ['Rapid Attacks II'], drop: ['Rapid Attacks I'] }], passives: 41,
+    });
   });
 });
