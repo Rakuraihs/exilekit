@@ -1,0 +1,47 @@
+import type { ActionInfo, FilterEntry, FilterInfo, EconView, PriceResult, SearchSpec, Series, Settings, TradeResult, UpdateInfo } from './types';
+import { mock } from './mock';
+
+/** True inside the Tauri app; false in a plain browser (UI preview uses mock data). */
+export const inApp = typeof window !== 'undefined' && '__TAURI_INTERNALS__' in window;
+
+async function call<T>(cmd: string, args?: Record<string, unknown>): Promise<T> {
+  if (!inApp) return mock(cmd, args) as Promise<T>;
+  const { invoke } = await import('@tauri-apps/api/core');
+  return invoke<T>(cmd, args);
+}
+
+export async function on<T>(event: string, fn: (payload: T) => void): Promise<() => void> {
+  if (!inApp) return () => {};
+  const { listen } = await import('@tauri-apps/api/event');
+  return listen<T>(event, (e) => fn(e.payload));
+}
+
+export async function win() {
+  if (!inApp) return null;
+  const { getCurrentWindow } = await import('@tauri-apps/api/window');
+  return getCurrentWindow();
+}
+
+export const api = {
+  settings: () => call<Settings>('get_settings'),
+  saveSettings: (settings: Settings) => call<void>('save_settings', { settings }),
+  actions: () => call<ActionInfo[]>('get_actions'),
+  economy: (force = false) => call<EconView>('economy', { force }),
+  series: (key: string) => call<Series | null>('series', { key }),
+  priceText: (text: string) => call<PriceResult>('price_text', { text }),
+  tradeSearch: (spec: SearchSpec) => call<TradeResult>('trade_search', { spec }),
+  recent: () => call<PriceResult[]>('recent_checks'),
+  openUrl: (url: string) => (inApp ? call<void>('open_url', { url }) : Promise.resolve(void window.open(url, '_blank'))),
+  hidePopup: () => call<void>('hide_popup'),
+  pinPopup: (result: PriceResult) => call<void>('pin_popup', { result }),
+  pinnedResult: () => call<PriceResult | null>('pinned_result'),
+  filterInfo: () => call<FilterInfo>('filter_info'),
+  writeFilter: () => call<string[]>('write_filter'),
+  addSound: (name: string, data: number[]) => call<string>('add_sound', { name, data }),
+  soundFile: (name: string) => call<ArrayBuffer | null>('sound_file', { name }),
+  filterPreview: (profile: number) => call<FilterEntry[][]>('filter_preview', { profile }),
+  createFilter: (name: string, copyFrom: string | null) => call<string>('create_filter', { name, copyFrom }),
+  hotkeysOn: () => call<boolean>('hotkeys_state'),
+  checkUpdate: () => call<UpdateInfo>('check_update'),
+  appInfo: () => call<{ version: string; changelog: string }>('app_info'),
+};

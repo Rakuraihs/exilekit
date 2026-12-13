@@ -1,0 +1,579 @@
+//! Price-tier loot filter: ExileKit rules on top of the user's own filter, rebuilt from the hourly prices.
+//! The rules only raise items worth highlighting; everything cheaper falls through to the user's rules unchanged.
+//! The user's filter is only ever read: the result goes to "<name> (ExileKit).filter" next to it.
+
+use crate::econ::Snapshot;
+use crate::settings::Tier;
+use serde::Serialize;
+use std::collections::{BTreeMap, BTreeSet};
+use std::path::{Path, PathBuf};
+
+pub const SUFFIX: &str = " (ExileKit)";
+/// Exchange items traded below this (Divine per day) have placeholder prices on poe.ninja.
+const MIN_VOLUME_DIV: f64 = 1.0;
+/// Uniques with fewer listings than this are skipped for the same reason.
+const MIN_LISTINGS: u32 = 5;
+/// The game rejects a filter with any other beam/icon colour or icon shape.
+pub const COLORS: [&str; 11] = [
+    "Red", "Green", "Blue", "Brown", "White", "Yellow", "Cyan", "Grey", "Orange", "Pink", "Purple",
+];
+pub const SHAPES: [&str; 12] = [
+    "Circle",
+    "Diamond",
+    "Hexagon",
+    "Square",
+    "Star",
+    "Triangle",
+    "Cross",
+    "Moon",
+    "Raindrop",
+    "Kite",
+    "Pentagon",
+    "UpsideDownHouse",
+];
+
+/// One priced item as it lands in a tier.
+#[derive(Serialize, Clone, Debug)]
+pub struct Entry {
+    /// What the filter matches: a stackable's name, an uncut gem's base, or a unique's base.
+    pub base: String,
+    /// stack | gem | unique
+    pub kind: &'static str,
+    pub level: Option<u32>,
+    /// The item that sets the price (for a unique base: its most valuable unique).
+    pub name: String,
+    pub ex: f64,
+    pub category: String,
+    /// The category's poe.ninja type, which picks the minimap icon shape.
+    #[serde(skip)]
+    pub cat_type: String,
+}
+
+/// Tier indices from the highest price floor down.
+fn order(tiers: &[Tier], rate: f64) -> Vec<usize> {
+    let mut o: Vec<usize> = (0..tiers.len()).collect();
+    o.sort_by(|a, b| {
+        tiers[*b]
+            .floor_ex(rate)
+            .total_cmp(&tiers[*a].floor_ex(rate))
+    });
+    o
+}
+
+/// The ladder a category uses: its own tiers, or the General ("") ladder when it has none.
+fn ladder(tiers: &[Tier], ord: &[usize], cat: &str) -> Vec<usize> {
+    let own: Vec<usize> = ord
+        .iter()
+        .copied()
+        .filter(|&i| tiers[i].cat == cat)
+        .collect();
+    if own.is_empty() {
+        ord.iter()
+            .copied()
+            .filter(|&i| tiers[i].cat.is_empty())
+            .collect()
+    } else {
+        own
+    }
+}
+
+/// Items per tier (same order as `tiers`), most valuable first. Each item goes to the highest tier of its
+/// category's ladder that it reaches; items below every tier are left out, so the user's own filter keeps them.
+pub fn groups(snap: &Snapshot, tiers: &[Tier], skip: &[String]) -> Vec<Vec<Entry>> {
+    let rate = snap.rates.exalted;
+    let ord = order(tiers, rate);
+    let gem = regex::Regex::new(r"^(Uncut \w+ Gem) \(Level (\d+)\)$").unwrap();
+    let mut out = vec![Vec::new(); tiers.len()];
+    for c in snap
+        .categories
+        .iter()
+        .filter(|c| !skip.contains(&c.kind_type))
+    {
+        let lad = ladder(tiers, &ord, &c.kind_type);
+        let pick = |ex: f64| lad.iter().copied().find(|&i| ex >= tiers[i].floor_ex(rate));
+        let mut uniques: BTreeMap<String, Entry> = BTreeMap::new();
+        for i in &c.items {
+            if i.name.contains(['"', '\n', '\r']) {
+                continue;
+            }
+            let ex = i.value * rate;
+            let entry = |base: String, kind, level| Entry {
+                base,
+                kind,
+                level,
+                name: i.name.clone(),
+                ex,
+                category: c.label.clone(),
+                cat_type: c.kind_type.clone(),
+            };
+            if c.kind == "stash" {
+                if let Some(b) = i
+                    .base
+                    .as_ref()
+                    .filter(|b| i.listings.unwrap_or(0) >= MIN_LISTINGS && !b.contains('"'))
+                {
+                    if uniques.get(b).is_none_or(|e| e.ex < ex) {
+                        uniques.insert(b.clone(), entry(b.clone(), "unique", None));
+                    }
+                }
+                continue;
+            }
+            if i.volume.unwrap_or(0.0) < MIN_VOLUME_DIV {
+                continue;
+            }
+            let e = match gem.captures(&i.name) {
+                Some(g) => entry(g[1].to_string(), "gem", g[2].parse().ok()),
+                None => entry(i.name.clone(), "stack", None),
+            };
+            if let Some(t) = pick(ex) {
+                out[t].push(e);
+            }
+        }
+        for e in uniques.into_values() {
+            if let Some(t) = pick(e.ex) {
+                out[t].push(e);
+            }
+        }
+    }
+    for g in &mut out {
+        g.sort_by(|a, b| b.ex.total_cmp(&a.ex));
+    }
+    out
+}
+
+/// Filter lines for a tier's look. Values the game would reject are dropped, not written.
+fn style(t: &Tier, shape: Option<&String>) -> String {
+    let shape = shape.map_or(t.icon_shape.as_str(), |s| s.as_str());
+    let c = |v: [u8; 4]| format!("{} {} {} {}", v[0], v[1], v[2], v[3]);
+    let mut s = format!(
+        "\tSetFontSize {}\n\tSetTextColor {}\n\tSetBorderColor {}\n\tSetBackgroundColor {}\n",
+        t.font.clamp(1, 45),
+        c(t.text),
+        c(t.border),
+        c(t.bg)
+    );
+    if is_sound_file(&t.custom_sound) {
+        s += &format!(
+            "\tCustomAlertSound \"{}\" {}\n",
+            t.custom_sound,
+            t.volume.min(300)
+        );
+    } else if (1..=16).contains(&t.sound) {
+        s += &format!("\tPlayAlertSound {} {}\n", t.sound, t.volume.min(300));
+    }
+    if COLORS.contains(&t.beam.as_str()) {
+        s += &format!(
+            "\tPlayEffect {}{}\n",
+            t.beam,
+            if t.beam_temp { " Temp" } else { "" }
+        );
+    }
+    if (0..=2).contains(&t.icon_size)
+        && COLORS.contains(&t.icon_color.as_str())
+        && SHAPES.contains(&shape)
+    {
+        s += &format!("\tMinimapIcon {} {} {shape}\n", t.icon_size, t.icon_color);
+    }
+    s
+}
+
+fn quoted<'a>(names: impl Iterator<Item = &'a String>) -> String {
+    names
+        .collect::<BTreeSet<_>>()
+        .iter()
+        .map(|n| format!("\"{n}\""))
+        .collect::<Vec<_>>()
+        .join(" ")
+}
+
+/// A tier name made safe for a filter comment.
+fn label(t: &Tier) -> String {
+    let n: String = t
+        .name
+        .chars()
+        .map(|c| if c.is_control() { ' ' } else { c })
+        .collect();
+    format!("{} (>= {} {})", n.trim(), t.min, t.unit)
+}
+
+/// The ExileKit rules followed by the source filter.
+pub fn build(
+    snap: &Snapshot,
+    source: &str,
+    source_name: &str,
+    tiers: &[Tier],
+    skip: &[String],
+    shapes: &BTreeMap<String, String>,
+) -> String {
+    let g = groups(snap, tiers, skip);
+    let ord = order(tiers, snap.rates.exalted);
+    let mut out = format!(
+        "# ExileKit price tiers: generated from poe.ninja prices ({}, league {}).\n\
+         # Rebuilt automatically when prices change. Edit \"{source_name}\" or the tiers in ExileKit: this file is overwritten.\n\
+         # Tiers: {}. Cheaper items fall through to the rules of \"{source_name}\" below.\n\n",
+        snap.updated_at,
+        snap.league,
+        ord.iter().map(|&i| label(&tiers[i])).collect::<Vec<_>>().join(", ")
+    );
+    for &i in &ord {
+        let (t, l) = (&tiers[i], label(&tiers[i]));
+        // One block per category, so each category keeps its own minimap icon shape.
+        let cats: BTreeSet<(&str, &str)> = g[i]
+            .iter()
+            .map(|e| (e.cat_type.as_str(), e.category.as_str()))
+            .collect();
+        for (ct, cl) in cats {
+            let look = style(t, shapes.get(ct));
+            let of = |k: &'static str| g[i].iter().filter(move |e| e.kind == k && e.cat_type == ct);
+            if of("stack").next().is_some() {
+                out += &format!(
+                    "Show # ExileKit {l}: {cl}\n\tBaseType == {}\n{look}\n",
+                    quoted(of("stack").map(|e| &e.base))
+                );
+            }
+            let gems: BTreeSet<(&String, u32)> = of("gem")
+                .filter_map(|e| Some((&e.base, e.level?)))
+                .collect();
+            for (base, level) in gems {
+                out += &format!("Show # ExileKit {l}: {base} level {level}\n\tGemLevel == {level}\n\tBaseType == \"{base}\"\n{look}\n");
+            }
+            if of("unique").next().is_some() {
+                out += &format!(
+                    "Show # ExileKit {l}: unique {cl}, by the most valuable unique on the base\n\tRarity Unique\n\tBaseType == {}\n{look}\n",
+                    quoted(of("unique").map(|e| &e.base))
+                );
+            }
+        }
+    }
+    out += "# ---------------------------------------------------------------------------------------------\n\n";
+    out += source.trim_start_matches('\u{feff}');
+    out
+}
+
+/// A name for a new filter typed by the user: no path or characters Windows rejects, not an ExileKit copy.
+pub fn new_filter_name(name: &str) -> Result<String, String> {
+    let n = name.trim().trim_end_matches(".filter").trim();
+    if n.is_empty()
+        || n.len() > 80
+        || n.starts_with('.')
+        || n.contains(['/', '\\', ':', '*', '?', '"', '<', '>', '|'])
+        || n.chars().any(char::is_control)
+        || n.ends_with(SUFFIX)
+    {
+        return Err(
+            "Use a plain name without / \\ : * ? \" < > | that doesn't end in (ExileKit)".into(),
+        );
+    }
+    Ok(n.to_string())
+}
+
+/// A bare audio file name in the filter folder (no path, no quotes): the only thing CustomAlertSound may point at.
+pub fn is_sound_file(name: &str) -> bool {
+    let n = name.to_ascii_lowercase();
+    !name.starts_with('.')
+        && !name.contains(['/', '\\', '"', ':', '\n', '\r'])
+        && [".mp3", ".wav", ".ogg"]
+            .iter()
+            .any(|e| n.len() > e.len() && n.ends_with(e))
+}
+
+/// Audio files in `dir`, sorted by name.
+pub fn sounds(dir: &Path) -> Vec<String> {
+    let mut v: Vec<String> = std::fs::read_dir(dir)
+        .into_iter()
+        .flatten()
+        .flatten()
+        .filter_map(|e| e.file_name().into_string().ok())
+        .filter(|n| is_sound_file(n))
+        .collect();
+    v.sort();
+    v
+}
+
+/// "<dir>/<name> (ExileKit).filter" for a source filter; refuses the ExileKit copy itself as a source.
+pub fn output_path(source: &Path) -> Result<PathBuf, String> {
+    let stem = source
+        .file_stem()
+        .and_then(|s| s.to_str())
+        .filter(|_| source.extension().is_some_and(|e| e == "filter"))
+        .ok_or("Pick a .filter file")?;
+    if stem.ends_with(SUFFIX) {
+        return Err("That is the ExileKit copy. Pick your own filter.".into());
+    }
+    Ok(source.with_file_name(format!("{stem}{SUFFIX}.filter")))
+}
+
+/// Writes the price filter next to `source` (atomic, skipped when unchanged). Returns the output path.
+pub fn write(
+    snap: &Snapshot,
+    source: &Path,
+    tiers: &[Tier],
+    skip: &[String],
+    shapes: &BTreeMap<String, String>,
+) -> Result<PathBuf, String> {
+    let out = output_path(source)?;
+    let text = std::fs::read_to_string(source)
+        .map_err(|e| format!("Could not read {}: {e}", source.display()))?;
+    let name = source
+        .file_name()
+        .and_then(|n| n.to_str())
+        .unwrap_or_default();
+    let new = build(snap, &text, name, tiers, skip, shapes);
+    if std::fs::read_to_string(&out).is_ok_and(|old| old == new) {
+        return Ok(out);
+    }
+    let tmp = out.with_extension("filter.tmp");
+    std::fs::write(&tmp, &new)
+        .and_then(|_| std::fs::rename(&tmp, &out))
+        .map_err(|e| format!("Could not write {}: {e}", out.display()))?;
+    Ok(out)
+}
+
+/// The game's filter folder: Documents\My Games\Path of Exile 2 (also under OneDrive when Documents is synced).
+// ponytail: checks the two usual Documents locations, use SHGetKnownFolderPath if a user's Documents is elsewhere.
+pub fn game_dir() -> Option<PathBuf> {
+    let home = PathBuf::from(std::env::var_os("USERPROFILE")?);
+    ["Documents", "OneDrive/Documents"]
+        .iter()
+        .map(|d| home.join(d).join("My Games/Path of Exile 2"))
+        .find(|p| p.is_dir())
+}
+
+/// The user's own filters in `dir` (ExileKit copies left out), sorted by name.
+pub fn list(dir: &Path) -> Vec<String> {
+    let mut v: Vec<String> = std::fs::read_dir(dir)
+        .into_iter()
+        .flatten()
+        .flatten()
+        .filter_map(|e| e.file_name().into_string().ok())
+        .filter(|n| n.ends_with(".filter") && !n.ends_with(&format!("{SUFFIX}.filter")))
+        .collect();
+    v.sort();
+    v
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::econ::{Category, EconItem, Rates};
+
+    fn item(
+        name: &str,
+        value: f64,
+        volume: Option<f64>,
+        base: Option<&str>,
+        listings: Option<u32>,
+    ) -> EconItem {
+        EconItem {
+            id: name.into(),
+            name: name.into(),
+            value,
+            volume,
+            listings,
+            base: base.map(str::to_string),
+            ..Default::default()
+        }
+    }
+
+    fn snap() -> Snapshot {
+        Snapshot {
+            updated_at: "2026-12-13T11:00:00Z".into(),
+            league: "Conquerors of Wraeclast".into(),
+            rates: Rates {
+                exalted: 80.0,
+                chaos: 20.0,
+            },
+            categories: vec![
+                Category {
+                    kind_type: "Currency".into(),
+                    kind: "exchange".into(),
+                    label: "Currency".into(),
+                    group: "Currency".into(),
+                    items: vec![
+                        item("Divine Orb", 1.0, Some(9000.0), None, None),
+                        item("Chaos Orb", 0.05, Some(5000.0), None, None), // 4 ex
+                        item("Orb of Alchemy", 0.01, Some(100.0), None, None), // 0.8 ex: no rule
+                        item("Regal Shard", 1.0, Some(0.0), None, None), // no trades: placeholder price
+                    ],
+                },
+                Category {
+                    kind_type: "UncutGems".into(),
+                    kind: "exchange".into(),
+                    label: "Gems".into(),
+                    group: "Gems".into(),
+                    items: vec![item(
+                        "Uncut Skill Gem (Level 20)",
+                        1.2,
+                        Some(60.0),
+                        None,
+                        None,
+                    )],
+                },
+                Category {
+                    kind_type: "UniqueArmours".into(),
+                    kind: "stash".into(),
+                    label: "Armour".into(),
+                    group: "Uniques".into(),
+                    items: vec![
+                        item("Cheap Cap", 0.01, None, Some("Viper Cap"), Some(50)),
+                        item("Rich Cap", 0.3, None, Some("Viper Cap"), Some(20)), // 24 ex wins the base
+                        item("Rare Find", 5.0, None, Some("Grand Regalia"), Some(2)), // too few listings
+                    ],
+                },
+            ],
+        }
+    }
+
+    #[test]
+    fn tiers_rules_and_keeps_source() {
+        let f = build(
+            &snap(),
+            "\u{feff}Show # mine\n\tRarity Rare\n",
+            "Mine.filter",
+            &tiers(),
+            &[],
+            &crate::settings::default_shapes(),
+        );
+        // 80 ex per div: Divine 80 ex and the level 20 gem 96 ex reach "Divine+" (1 div), the Viper Cap's best unique
+        // 24 ex reaches "Decent" (10 ex), Chaos 4 ex reaches "Worth a look" (3 ex). Empty tiers write no block.
+        let d = f.find("ExileKit Divine+").unwrap();
+        let dec = f.find("ExileKit Decent").unwrap();
+        let w = f.find("ExileKit Worth a look").unwrap();
+        assert!(d < dec && dec < w);
+        assert!(f[d..dec].contains("\"Divine Orb\"") && f[d..dec].contains("GemLevel == 20"));
+        assert!(f[dec..w].contains("Rarity Unique\n\tBaseType == \"Viper Cap\""));
+        assert!(f[w..].contains("BaseType == \"Chaos Orb\""));
+        // The shape follows the category, the colour follows the tier: Divine+ is Cyan size 1 in the default ladder.
+        assert!(
+            f[d..dec].contains("MinimapIcon 1 Cyan Circle")
+                && f[d..dec].contains("MinimapIcon 1 Cyan Triangle")
+        );
+        assert!(f[dec..w].contains("MinimapIcon 2 Purple Star"));
+        assert!(!f.contains("Show # ExileKit Mirror tier"));
+        assert!(
+            !f.contains("Orb of Alchemy")
+                && !f.contains("Regal Shard")
+                && !f.contains("Grand Regalia")
+        );
+        assert!(
+            f.ends_with("Show # mine\n\tRarity Rare\n"),
+            "source kept, BOM dropped"
+        );
+    }
+
+    fn tiers() -> Vec<Tier> {
+        crate::settings::default_tiers()
+    }
+
+    #[test]
+    fn groups_follow_tier_floors_in_any_order_and_skip_categories() {
+        let mut t = tiers();
+        t.reverse(); // the user's list order must not matter
+        let g = groups(&snap(), &t, &["UncutGems".into()]);
+        let names = |i: usize| g[i].iter().map(|e| e.name.as_str()).collect::<Vec<_>>();
+        assert_eq!(names(3), ["Divine Orb"]); // Divine+ (1 div), same place reversed
+        assert_eq!(names(1), ["Rich Cap"]); // Decent: the base's best unique sets its tier
+        assert_eq!(g[1][0].base, "Viper Cap");
+        assert_eq!(names(0), ["Chaos Orb"]); // Worth a look
+    }
+
+    #[test]
+    fn a_category_ladder_replaces_general_for_that_category_only() {
+        let mut t = tiers();
+        t.push(Tier {
+            name: "Currency big".into(),
+            min: 50.0,
+            unit: "ex".into(),
+            cat: "Currency".into(),
+            ..Default::default()
+        });
+        let g = groups(&snap(), &t, &[]);
+        let names = |i: usize| g[i].iter().map(|e| e.name.as_str()).collect::<Vec<_>>();
+        assert_eq!(names(7), ["Divine Orb"]);
+        assert!(
+            g.iter().flatten().all(|e| e.name != "Chaos Orb"),
+            "4 ex is below Currency's own ladder"
+        );
+        assert_eq!(
+            names(3),
+            ["Uncut Skill Gem (Level 20)"],
+            "other categories keep General"
+        );
+    }
+
+    #[test]
+    fn style_drops_values_the_game_rejects() {
+        let mut t = Tier {
+            font: 90,
+            sound: 40,
+            beam: "Gold".into(),
+            icon_size: 1,
+            icon_color: "Red".into(),
+            icon_shape: "Blob".into(),
+            ..Default::default()
+        };
+        let s = style(&t, None);
+        assert!(
+            s.contains("SetFontSize 45")
+                && !s.contains("PlayAlertSound")
+                && !s.contains("PlayEffect")
+                && !s.contains("MinimapIcon")
+        );
+        t.icon_shape = "Star".into();
+        t.name = "evil\n\tHide".into();
+        assert!(style(&t, None).contains("MinimapIcon 1 Red Star"));
+        assert!(!label(&t).contains('\n'));
+        t.sound = 3;
+        t.custom_sound = "drop.mp3".into();
+        assert!(
+            style(&t, None).contains("CustomAlertSound \"drop.mp3\" 300")
+                && !style(&t, None).contains("PlayAlertSound")
+        );
+        t.custom_sound = "..\\evil.mp3".into();
+        assert!(
+            style(&t, None).contains("PlayAlertSound 3 300"),
+            "a path is not a sound file"
+        );
+        assert!(
+            is_sound_file("Big Drop.ogg") && !is_sound_file("a\"b.mp3") && !is_sound_file(".mp3")
+        );
+    }
+
+    #[test]
+    fn new_filter_names_stay_in_the_folder() {
+        assert_eq!(
+            new_filter_name(" Spark - Maps.filter ").unwrap(),
+            "Spark - Maps"
+        );
+        for bad in ["", "..\\evil", "a/b", "x (ExileKit)", "C:thing", ".hidden"] {
+            assert!(new_filter_name(bad).is_err(), "{bad}");
+        }
+    }
+
+    #[test]
+    fn output_next_to_source_never_over_it() {
+        let p = output_path(Path::new("C:/x/Sunder Titan - Maps.filter")).unwrap();
+        assert_eq!(p, Path::new("C:/x/Sunder Titan - Maps (ExileKit).filter"));
+        assert!(output_path(&p).is_err());
+        assert!(output_path(Path::new("C:/x/notes.txt")).is_err());
+    }
+
+    /// Real data: EXILEKIT_SNAPSHOT=all.json EXILEKIT_FILTER=<copy of a filter> cargo test -- --ignored live_filter
+    #[test]
+    #[ignore]
+    fn live_filter() {
+        let snap: Snapshot = serde_json::from_str(
+            &std::fs::read_to_string(std::env::var("EXILEKIT_SNAPSHOT").unwrap()).unwrap(),
+        )
+        .unwrap();
+        let out = write(
+            &snap,
+            Path::new(&std::env::var("EXILEKIT_FILTER").unwrap()),
+            &tiers(),
+            &[],
+            &crate::settings::default_shapes(),
+        )
+        .unwrap();
+        println!("{}", out.display());
+    }
+}
