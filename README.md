@@ -1,0 +1,57 @@
+# ExileKit
+
+A free, open-source price checker and economy toolkit for **Path of Exile 2**, built as a small, fast Windows desktop
+app (Rust + Tauri).
+
+- **Price check**: hover an item in game, press <kbd>Ctrl</kbd>+<kbd>E</kbd>. Currency, fragments, runes, gems,
+  uniques and everything else poe.ninja tracks are priced instantly. Rares, magic and normal items are searched on the
+  official trade site using their mods, pDPS and item level, and you can edit every filter and search again.
+- **Trend and forecast**: 24-hour and 7-day change, sparkline and a simple trend projection for the next 24 hours.
+- **Economy** (<kbd>Ctrl</kbd>+<kbd>CapsLock</kbd>): every category, search, sort, watchlist and an hourly price chart.
+- **Market movers**: biggest risers and fallers with a minimum-volume filter, so thin markets don't fool you.
+- **Trade links**: open the hovered item on the trade site (<kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>E</kbd>) and keep your
+  own saved searches.
+- **Price loot filter**: a copy of your own loot filter with price tiers on top (currency, omens, fragments, gems,
+  unique bases), rebuilt automatically when prices update. Your filter file is never changed.
+- **Price alerts**: a Windows notification when an item goes above/below your price or moves by a %.
+- **Shortcuts page**: every hotkey per screen, editable, with conflict warnings. Hotkeys are only active while the
+  game is focused, so they never steal keys from other apps.
+
+## Install
+
+Download the latest `ExileKit_x.y.z_x64-setup.exe` (installer) or `ExileKit_x.y.z_portable.exe` from
+[Releases](https://github.com/Rakuraihs/exilekit/releases). Windows 10/11 (uses the built-in WebView2).
+
+## How it works, and what it does not do
+
+- It never reads game memory and never automates gameplay. One hotkey press sends one keystroke to the game
+  (<kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>C</kbd>, the game's own advanced item copy) and reads the clipboard, which it then
+  restores.
+- Economy prices come from [poe.ninja](https://poe.ninja)'s documented economy API, fetched **once an hour by this
+  repo's GitHub Action** and served from GitHub Pages, as poe.ninja asks desktop apps to do. The app never calls
+  poe.ninja directly.
+- Rare-item searches go to the official trade site from your PC, with an identifiable User-Agent, and follow the
+  site's rate limits (the app refuses a search before it would hit the limit).
+- Forecasts are a trend line through recent prices extended one day. They are not financial advice.
+
+## Build from source
+
+```powershell
+npm ci
+npm run tauri dev     # run the app
+npm run check         # type-check + UI tests
+cargo test --manifest-path src-tauri/Cargo.toml
+npm run tauri build   # installer in src-tauri/target/release/bundle/nsis
+```
+
+Requires Node 22+, Rust stable and the Visual Studio C++ build tools.
+
+## Releases
+
+Every release is tagged `vX.Y.Z`; GitHub Actions builds the installer and the portable exe and publishes them with the
+matching section of [CHANGELOG.md](CHANGELOG.md) as patch notes.
+
+## License
+
+MIT. ExileKit is a fan-made tool and is not affiliated with or endorsed by Grinding Gear Games. Path of Exile is a
+trademark of Grinding Gear Games.

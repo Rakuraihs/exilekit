@@ -1,0 +1,34 @@
+# Changelog
+
+All notable changes to ExileKit. Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions follow [SemVer](https://semver.org/).
+
+## [Unreleased]
+
+## [0.1.0] - 2026-12-13
+
+### Added
+- Price check (Ctrl+E): hover an item in game and press the hotkey. Currency, fragments, runes, gems, uniques and other
+  listed items are priced from hourly poe.ninja data; rares, magic and normal items are searched on the official trade
+  site with their mods, pDPS and item level. Edit any filter in the popup and search again.
+- Pin a price popup (📌) to keep it open in its own window; pin as many as you like to compare items.
+- Currency is also shown in the next pricier and next cheaper traded currency (e.g. Exalted in Chaos and Regal), with
+  how that rate moved over 24 hours and 7 days.
+- 24-hour change, 7-day trend and a simple trend forecast for every priced item.
+- Economy browser (Ctrl+CapsLock): every poe.ninja category, search, sort, watchlist, price chart per item.
+- Market movers: biggest risers and fallers over 24 hours and 7 days, with a minimum-volume filter.
+- Trade links: open the hovered item on the trade site (Ctrl+Alt+E), for any item, and keep your own saved searches.
+- Price alerts: get a Windows notification when an item goes above/below a price or moves by a % (no need to watch it).
+- Loot Filter page: builds a copy of your own filters with price tiers on top, regrouped automatically when prices
+  update. Profiles (e.g. one per build) each tick their own filters, with search, and have their own tiers. A General
+  ladder (50+ div, 10-50 div, 5-10 div, 1-5 div, 30 ex-1 div, 10-30 ex, 3-10 ex) applies to every category, and any
+  category (Currency, Omens, Runes, unique weapons...) can get its own. Style each tier (font size, colours, sound or
+  your own sound file with a play button, beam, minimap icon) with a live preview and today's items in each tier.
+  Seven ready themes (Summit Pastel, the default, plus Aurora, Night, Light, Zen, Ember Gold, Pale Depths) restyle
+  every tier in one click.
+  Minimap icons: the tier sets colour and size (colour = price), each category sets the shape (uniques star, gems
+  triangle, runes and soul cores diamond, Breach hexagon, Abyss moon, ...), changeable per category. ExileKit's own
+  alert sounds (chime, coin, sparkle, ping, gong, toll, alarm) install in one click and play on the page with ▶.
+  Create a new filter by name right in the game's filter folder. Your filter files are never changed.
+- Shortcuts page: every screen's hotkeys in one place, editable, with conflict warnings.
+- Tray icon, single instance, hotkeys active only while the game is focused (switchable).
+- Update check against GitHub releases, patch notes in the About page.
