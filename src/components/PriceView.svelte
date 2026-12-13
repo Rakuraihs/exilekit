@@ -2,7 +2,7 @@
   import { untrack } from 'svelte';
   import { api } from '../lib/api';
   import { forecast, type Forecast } from '../lib/forecast';
-  import { ago, alt, median, num, pct, price, roll, toDiv } from '../lib/format';
+  import { ago, alt, median, modKey, num, pct, price, roll, toDiv } from '../lib/format';
   import { app, category, saveSettings, toggleWatch, uid } from '../lib/store.svelte';
   import type { PriceResult, SearchSpec, TradeResult } from '../lib/types';
   import CurrencyPairs from './CurrencyPairs.svelte';
@@ -25,6 +25,14 @@
   const rates = $derived(result.rates.exalted ? result.rates : (app.econ?.snapshot.rates ?? { exalted: 1, chaos: 1 }));
   const hit = $derived(result.ninja[0] ?? null);
   const mode = $derived(app.settings?.currency_display ?? 'adaptive');
+  // Waystone check: mods the user marked bad (remembered at any value) flag every later waystone.
+  const isWaystone = $derived(it.class.includes('Waystone'));
+  const bad = $derived(new Set(app.settings?.waystone_bad ?? []));
+  const badCount = $derived(it.mods.filter((m) => bad.has(modKey(m.text))).length);
+  function toggleBad(text: string) {
+    const k = modKey(text), list = app.settings?.waystone_bad ?? [];
+    saveSettings({ waystone_bad: list.includes(k) ? list.filter((x) => x !== k) : [...list, k] });
+  }
   const rollOf = $derived(new Map(result.item.mods.map((m) => [m.text, roll(m)])));
   const watched = $derived(hit ? (app.settings?.watch ?? []).includes(hit.key) : false);
 
@@ -91,6 +99,19 @@
     </div>
     {#if hit?.item.icon}<img class="big-icon" src={hit.item.icon} alt="" />{/if}
   </div>
+
+  {#if isWaystone && it.mods.length}
+    <div class="panel way" class:danger={badCount > 0}>
+      <div class="verdict">{#if badCount}✗ {badCount} bad mod{badCount > 1 ? 's' : ''} for you: skip or reroll{:else}✓ No bad mods for you{/if}</div>
+      {#each it.mods as m, i (i)}
+        {@const isBad = bad.has(modKey(m.text))}
+        <div class="wmod" class:bad={isBad}>
+          <span class="grow">{m.text}</span>
+          <button class="sm" class:on={isBad} aria-pressed={isBad} title={isBad ? 'Marked bad: flagged on every waystone, any value. Click to unmark.' : 'Mark this mod bad for your build'} onclick={() => toggleBad(m.text)}>{isBad ? 'Bad' : 'OK'}</button>
+        </div>
+      {/each}
+    </div>
+  {/if}
 
   {#if hit}
     <div class="price-box panel">
@@ -226,6 +247,14 @@
   .roll.below { color: var(--down); font-weight: 600; }
   .bar { width: 36px; height: 5px; border-radius: 3px; background: #2a2016; overflow: hidden; display: inline-block; }
   .bar span { display: block; height: 100%; background: var(--gold2); }
+  .way { display: flex; flex-direction: column; gap: 4px; border-color: #2f5a36; }
+  .way.danger { border-color: #7a2a1e; }
+  .verdict { font-weight: 700; color: var(--up); margin-bottom: 4px; }
+  .way.danger .verdict { color: var(--down); }
+  .wmod { display: flex; align-items: center; gap: 8px; font-size: 13px; color: #b9b2ff; }
+  .wmod.bad { color: var(--down); }
+  .wmod button { min-width: 48px; }
+  .wmod button.on { border-color: var(--down); color: var(--down); }
   .pv { display: flex; flex-direction: column; gap: 10px; }
   .head { display: flex; gap: 10px; align-items: flex-start; }
   .name { font: 700 18px Cinzel, serif; }
