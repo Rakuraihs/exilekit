@@ -7,6 +7,11 @@ on:
     - cron: '23 * * * *'
     - cron: '53 * * * *'
   workflow_dispatch:
+    inputs:
+      chain:
+        description: Started by the previous run's 'next' job (skips the fetch when data is fresh)
+        type: boolean
+        default: false
   push:
     branches: [main]
     paths: ['scripts/fetch-economy.mjs', '.github/workflows/data.yml']
@@ -14,17 +19,15 @@ permissions:
   contents: read
   pages: write
   id-token: write
-concurrency:
-  group: pages
-  cancel-in-progress: false
 jobs:
   build:
     runs-on: ubuntu-latest
+    concurrency: { group: pages, cancel-in-progress: false }
     outputs:
       fresh: ${{ steps.age.outputs.fresh }}
     steps:
       - id: age
-        if: github.event_name == 'schedule'
+        if: github.event_name == 'schedule' || inputs.chain
         run: |
           t=$(curl -fsS https://rakuraihs.github.io/exilekit/data/index.json | jq -r .updatedAt) || t=
           age=$(( $(date +%s) - $(date -d "${t:-1970-01-01}" +%s) ))
@@ -52,6 +55,7 @@ jobs:
   deploy:
     needs: build
     if: needs.build.outputs.fresh != 'true'
+    concurrency: { group: pages, cancel-in-progress: false }
     runs-on: ubuntu-latest
     environment:
       name: github-pages
@@ -59,3 +63,24 @@ jobs:
     steps:
       - id: deployment
         uses: actions/deploy-pages@v4
+  # GitHub's scheduler has skipped this repo's cron so far, so each run starts the next one about an hour later.
+  # Only the newest run keeps the chain going (no duplicate chains), and the chain stops by itself once a scheduled
+  # run has happened in the last 2 hours (cron works, so the waiting runner isn't needed).
+  next:
+    needs: build
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 70
+    permissions:
+      actions: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - run: sleep 3300
+      - run: |
+          runs=$(gh run list --workflow data.yml --limit 30 --json databaseId,event,createdAt)
+          newer=$(echo "$runs" | jq --argjson me "$GITHUB_RUN_ID" '[.[] | select(.databaseId > $me)] | length')
+          cron=$(echo "$runs" | jq --arg t "$(date -u -d '-2 hours' +%FT%TZ)" '[.[] | select(.event == "schedule" and .createdAt > $t)] | length')
+          echo "newer runs: $newer, scheduled runs in 2 h: $cron"
+          if [ "$newer" = 0 ] && [ "$cron" = 0 ]; then gh workflow run data.yml -f chain=true; else echo "chain stops here"; fi
