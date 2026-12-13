@@ -2,7 +2,10 @@ name: Economy data
 # Hourly poe.ninja snapshot -> GitHub Pages. The app reads it from there; it never calls poe.ninja itself.
 on:
   schedule:
+    # Two slots an hour: GitHub sometimes skips scheduled runs. A run whose data is under 50 minutes old stops after
+    # one small read of our own Pages file, so poe.ninja still gets at most one fetch an hour.
     - cron: '23 * * * *'
+    - cron: '53 * * * *'
   workflow_dispatch:
   push:
     branches: [main]
@@ -17,12 +20,25 @@ concurrency:
 jobs:
   build:
     runs-on: ubuntu-latest
+    outputs:
+      fresh: ${{ steps.age.outputs.fresh }}
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - id: age
+        if: github.event_name == 'schedule'
+        run: |
+          t=$(curl -fsS https://rakuraihs.github.io/exilekit/data/index.json | jq -r .updatedAt) || t=
+          age=$(( $(date +%s) - $(date -d "${t:-1970-01-01}" +%s) ))
+          echo "data age: ${age}s"
+          [ "$age" -lt 3000 ] && echo "fresh=true" >> "$GITHUB_OUTPUT" || true
+      - if: steps.age.outputs.fresh != 'true'
+        uses: actions/checkout@v4
+      - if: steps.age.outputs.fresh != 'true'
+        uses: actions/setup-node@v4
         with: { node-version: 22 }
-      - run: node scripts/fetch-economy.mjs site/data
+      - if: steps.age.outputs.fresh != 'true'
+        run: node scripts/fetch-economy.mjs site/data
       - name: Landing page
+        if: steps.age.outputs.fresh != 'true'
         run: |
           cat > site/index.html <<'HTML'
           <!doctype html><meta charset="utf-8"><title>ExileKit data</title>
@@ -30,10 +46,12 @@ jobs:
           <h1>ExileKit</h1><p>Hourly Path of Exile 2 economy snapshots for the ExileKit desktop app (source: poe.ninja).</p>
           <p><a style="color:#ecd391" href="https://github.com/Rakuraihs/exilekit/releases/latest">Download ExileKit</a></p>
           HTML
-      - uses: actions/upload-pages-artifact@v3
+      - if: steps.age.outputs.fresh != 'true'
+        uses: actions/upload-pages-artifact@v3
         with: { path: site }
   deploy:
     needs: build
+    if: needs.build.outputs.fresh != 'true'
     runs-on: ubuntu-latest
     environment:
       name: github-pages
