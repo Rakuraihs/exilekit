@@ -425,8 +425,38 @@ fn show_popup(app: &AppHandle) {
     };
     let _ = w.set_position(PhysicalPosition::new(x, y));
     *app.state::<AppState>().popup_shown_at.lock().unwrap() = Some(Instant::now());
-    let _ = w.show();
-    let _ = w.set_focus();
+    // Shown without taking focus: the game keeps it (taking it made the game fight back and the popup close at
+    // once on some PCs). It closes on a click outside it (watch_popup_clicks), its close button or Esc once clicked.
+    show_no_activate(&w);
+}
+
+/// Hides the price popup when a mouse button goes down outside it: the game keeps focus, so the popup can't rely on
+/// losing focus to close. Reads the button state only; the click still reaches the game.
+fn watch_popup_clicks(app: AppHandle) {
+    std::thread::spawn(move || {
+        let mut was_down = false;
+        loop {
+            std::thread::sleep(Duration::from_millis(30));
+            let Some(w) = app.get_webview_window("popup") else {
+                continue;
+            };
+            let down = input::mouse_down();
+            let pressed = down && !was_down;
+            was_down = down;
+            if !pressed || !w.is_visible().unwrap_or(false) {
+                continue;
+            }
+            let (Ok(p), Ok(z)) = (w.outer_position(), w.outer_size()) else {
+                continue;
+            };
+            let (x, y) = input::cursor();
+            let inside =
+                x >= p.x && x < p.x + z.width as i32 && y >= p.y && y < p.y + z.height as i32;
+            if !inside {
+                let _ = w.hide();
+            }
+        }
+    });
 }
 
 // ---------- pricing ----------
@@ -1178,6 +1208,7 @@ fn main() {
 
             rebuild_shortcuts(&handle);
             watch_focus(handle.clone());
+            watch_popup_clicks(handle.clone());
             refresh_loop(handle);
             Ok(())
         })
