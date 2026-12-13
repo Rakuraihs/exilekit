@@ -15,12 +15,16 @@ app (Rust + Tauri).
 - **Price loot filter**: a copy of your own loot filter with price tiers on top (currency, omens, fragments, gems,
   unique bases), rebuilt automatically when prices update. Your filter file is never changed.
 - **Price alerts**: a Windows notification when an item goes above/below your price or moves by a %.
+- **Waystone check**: mark the waystone mods that are bad for your build once; every waystone you Ctrl+E is flagged.
+- **Trade whisper alerts**: a small window and a sound when someone whispers to buy from you (read from the game's own
+  log file; ExileKit never types in game). On/off in Settings.
+- **One-click updates** and an optional **Start with Windows**.
 - **Shortcuts page**: every hotkey per screen, editable, with conflict warnings. Hotkeys are only active while the
   game is focused, so they never steal keys from other apps.
 
 ## Install
 
-Download the latest `ExileKit_x.y.z_x64-setup.exe` (installer) or `ExileKit_x.y.z_portable.exe` from
+Download the latest `ExileKit_x.y.z_x64-setup.exe` (installer) or `ExileKit_x.y.z_portable.zip` from
 [Releases](https://github.com/Rakuraihs/exilekit/releases). Windows 10/11 (uses the built-in WebView2).
 
 ## How it works, and what it does not do
@@ -57,7 +61,8 @@ Download the latest version from [Releases](https://github.com/Rakuraihs/exileki
 - `ExileKit_<version>_x64-setup.exe`: a normal installer with a Start menu entry and an uninstaller.
 
 Windows may warn that the app is from an unknown publisher (it isn't code-signed yet): choose "More info" and then
-"Run anyway". ExileKit also tells you inside the app when a newer version is out.
+"Run anyway". From v0.2.0 on, ExileKit shows "Update to x.y.z" in its title bar when a newer version is out: one
+click downloads it, checks its signature and installs it.
 
 Every version stays on the [Releases](https://github.com/Rakuraihs/exilekit/releases) page with its own downloads and
 its list of changes (the same list is in [CHANGELOG.md](CHANGELOG.md) and in the app under Settings, About). If a new

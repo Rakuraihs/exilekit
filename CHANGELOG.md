@@ -4,6 +4,24 @@ All notable changes to ExileKit. Format: [Keep a Changelog](https://keepachangel
 
 ## [Unreleased]
 
+## [0.2.0] - 2026-12-13
+
+### Added
+- One-click updates: when a newer version is out, the title bar shows "Update to x.y.z" (also Settings, About:
+  Update now). ExileKit downloads the installer, checks it is signed by this project and installs it. From this
+  version on there's no need to download and reinstall by hand. (Updating from the portable zip installs the normal
+  version; to stay portable, download the new zip instead.)
+- Waystone check: Ctrl+E on a waystone lists its mods with a Bad/OK switch. Mods you mark bad are remembered (at any
+  value) and flagged on every later waystone, with "No bad mods" or "N bad mods: skip or reroll" on top.
+- Trade whisper alerts: when someone whispers to buy an item you listed, a small window shows the buyer, item, price,
+  stash tab and position, and the game's alert sound plays. It reads the game's own log (Client.txt) and never types
+  anything in game. The window stays out of the game's way (it doesn't take focus), can be dragged and remembers where.
+  On/off in Settings, General.
+- Start ExileKit with Windows (Settings, General): it starts in the tray, with no window.
+
+### Changed
+- Price data has a second hourly update slot in case GitHub skips one; poe.ninja is still asked at most once an hour.
+
 ## [0.1.1] - 2026-12-13
 
 ### Added
