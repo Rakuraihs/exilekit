@@ -19,6 +19,8 @@ tauri-plugin-notification = "2"
 tauri-plugin-single-instance = "2"
 # One-click updates: installs the signed installer from the latest GitHub release (key: TAURI_SIGNING_PRIVATE_KEY).
 tauri-plugin-updater = "2"
+# "Start with Windows": the per-user Run entry, launched with --minimized (tray only).
+tauri-plugin-autostart = "2"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 reqwest = { version = "0.12", default-features = false, features = ["json", "rustls-tls", "gzip"] }
