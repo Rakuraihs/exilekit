@@ -44,7 +44,7 @@ const settings: Settings = {
   league: 'Conquerors of Wraeclast',
   hotkeys: { price_check: 'Ctrl+E', economy: 'Ctrl+CapsLock', trade_link: 'Ctrl+Alt+E', movers: '', show_app: 'Ctrl+Shift+Space' },
   trade_status: 'available', stat_min_pct: 90, popup_mode: 'cursor', popup_pos: null, restore_clipboard: true,
-  hotkeys_only_in_game: true, close_to_tray: true, watch: ['Currency/chaos'], alerts: [], saved_searches: [], currency_display: 'adaptive', ui_scale: 0, waystone_bad: ['monsters deal #% extra damage as fire'], my_items: {}, whisper_alerts: true, whisper_pos: null, level_overlay: true, level_guide: '', level_char: '', level_pos: null,
+  hotkeys_only_in_game: true, close_to_tray: true, watch: ['Currency/chaos'], alerts: [], saved_searches: [], currency_display: 'adaptive', ui_scale: 0, waystone_bad: ['monsters deal #% extra damage as fire'], my_items: {}, whisper_alerts: true, whisper_pos: null,
   filter_auto: false,
   filter_profiles: [{ name: 'Melee', sources: ['Sunder Titan - Maps.filter'], skip: [], shapes: { Currency: 'Circle', Runes: 'Diamond', UniqueArmours: 'Star' }, tiers: [
     { name: 'Mirror tier', min: 50, unit: 'div', cat: '', font: 45, text: [255, 0, 0, 255], border: [255, 0, 0, 255], bg: [255, 255, 255, 255], sound: 6, volume: 300, custom_sound: '', beam: 'Red', beam_temp: false, icon_size: 0, icon_color: 'Red', icon_shape: 'Star' },
@@ -176,18 +176,6 @@ export async function mock(cmd: string, args?: Record<string, unknown>): Promise
     case 'hotkeys_state': return false;
     case 'autostart': return false;
     case 'set_autostart': return;
-    case 'leveling': {
-      const sk = (gem: string, ...supports: string[]) => ({ gem, supports });
-      return { level: ['Testchar', 38], dir: 'C:\\Users\\you\\Documents\\My Games\\Path of Exile 2\\BuildPlanner', guides: [{
-        key: 'https://example.com/eq', title: '[1.0] Warrior EARTHQUAKE Leveling', author: 'Ulfhednar', link: 'https://example.com/eq', modified: 2, stages: [
-          { label: '1-40', from: 1, to: 40, passives: 74, skills: [sk('Earthquake', 'Rapid Attacks I', 'Short Fuse I', 'Fire Attunement'), sk('Rolling Slam', 'Rapid Attacks I', 'Fist of War I', 'Fire Attunement'), sk('Boneshatter', 'Impact Shockwave', 'Magnified Area I'), sk('Infernal Cry', 'Raging Cry'), sk('Shield Charge', 'Stomping Ground')] },
-          { label: '41-65 (Campaign Finish)', from: 41, to: 65, passives: 115, skills: [sk('Earthquake', 'Rapid Attacks II', 'Short Fuse II', 'Fire Attunement', 'Close Combat I'), sk('Rolling Slam', 'Rapid Attacks I', 'Fist of War I', 'Fire Attunement'), sk('Infernal Cry', 'Raging Cry'), sk('Seismic Cry', 'Prolonged Duration I'), sk('Leap Slam')] },
-          { label: 'Endgame + Maps', from: 66, to: null, passives: 149, skills: [sk('Earthquake', 'Rapid Attacks II', 'Short Fuse II')] },
-        ] }, { key: 'https://example.com/sunder', title: '[1.0] Slam Sunder Titan', author: 'someone', link: 'https://example.com/sunder', modified: 1, stages: [
-          { label: 'Default Setup', from: 1, to: null, passives: 160, skills: [sk('Sunder', 'Rapid Attacks II', 'Kaom\'s Madness'), sk('Earthshatter', 'Upheaval II', 'Aftershock II')] }] }] };
-    }
-    case 'hide_level': return;
-    case 'level_chars': return [['Testchar', 38], ['Partymate', 12]];
     case 'whisper_log': return 'E:\\SteamLibrary\\steamapps\\common\\Path of Exile 2\\logs\\Client.txt';
     case 'check_update': return { current: '0.1.0', latest: '0.1.0', newer: false, url: '', notes: '' };
     case 'app_info': return { version: '0.1.0', changelog: '# Changelog\n\n## [0.1.0]\n- Preview build' };

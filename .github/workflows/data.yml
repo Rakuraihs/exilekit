@@ -40,8 +40,6 @@ jobs:
         with: { node-version: 22 }
       - if: steps.age.outputs.fresh != 'true'
         run: node scripts/fetch-economy.mjs site/data
-      - if: steps.age.outputs.fresh != 'true'
-        run: node scripts/fetch-gamedata.mjs site/data
       - name: Landing page
         if: steps.age.outputs.fresh != 'true'
         run: |

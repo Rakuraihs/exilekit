@@ -7,14 +7,13 @@
   import Alerts from './pages/Alerts.svelte';
   import Dashboard from './pages/Dashboard.svelte';
   import Economy from './pages/Economy.svelte';
-  import Leveling from './pages/Leveling.svelte';
   import LootFilter from './pages/LootFilter.svelte';
   import Movers from './pages/Movers.svelte';
   import PriceCheck from './pages/PriceCheck.svelte';
   import Settings from './pages/Settings.svelte';
   import TradeLinks from './pages/TradeLinks.svelte';
 
-  const pages = { dashboard: Dashboard, price: PriceCheck, economy: Economy, movers: Movers, trade: TradeLinks, alerts: Alerts, filter: LootFilter, leveling: Leveling, settings: Settings };
+  const pages = { dashboard: Dashboard, price: PriceCheck, economy: Economy, movers: Movers, trade: TradeLinks, alerts: Alerts, filter: LootFilter, settings: Settings };
   $effect(() => { init(); });
   const Page = $derived(pages[app.page]);
   const scale = $derived(app.settings?.ui_scale || autoScale());

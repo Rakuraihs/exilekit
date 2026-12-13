@@ -4,16 +4,6 @@ All notable changes to ExileKit. Format: [Keep a Changelog](https://keepachangel
 
 ## [Unreleased]
 
-## [0.2.2] - 2026-12-13
-
-### Added
-- Leveling helper: reads the guides you exported to the game's Build Planner (Mobalytics and others: "Build Planner
-  Export" / "Download Build File") and your level from the game's log. The Leveling page shows each stage of your
-  guide (e.g. 1-40, 41-65, Endgame) with its skill gems and supports by their in-game names, and what you add, drop or
-  swap at the next stage. A small window pops up for 15 seconds when you level up (on/off on the Leveling page) and
-  on Ctrl+Alt+L; it doesn't take focus from the game and remembers where you move it. Party members level up in the
-  same log, so ExileKit follows one character: the first one it sees levelling, changeable on the Leveling page.
-
 ## [0.2.1] - 2026-12-13
 
 ### Added
