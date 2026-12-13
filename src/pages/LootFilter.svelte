@@ -128,15 +128,14 @@
   /** Plays a sound file at the tier's volume. Game volume runs 0-300 with 100 as normal, so gain = volume / 100. */
   async function play(t: Tier, i: number) {
     playNote = null;
-    if (!t.custom_sound) {
-      playNote = { i, text: t.sound
-        ? `Game sound ${t.sound} is packed inside the game, so only the game can play it. Pick an ExileKit sound or your own to hear it here.`
-        : 'No sound picked for this tier.' };
-      return;
-    }
+    if (!t.custom_sound && !t.sound) { playNote = { i, text: 'No sound picked for this tier.' }; return; }
     try {
-      const bytes = await api.soundFile(t.custom_sound);
-      if (!bytes) { playNote = { i, text: `${t.custom_sound} is no longer in the filter folder.` }; return; }
+      // Game sounds come straight from your Path of Exile 2 install; your own sounds from the filter folder.
+      const bytes = t.custom_sound ? await api.soundFile(t.custom_sound) : await api.gameSound(t.sound);
+      if (!bytes) {
+        playNote = { i, text: t.custom_sound ? `${t.custom_sound} is no longer in the filter folder.` : 'Game sounds play only in the ExileKit app (read from your game install).' };
+        return;
+      }
       audio ??= new AudioContext();
       const src = audio.createBufferSource();
       src.buffer = await audio.decodeAudioData(bytes.slice(0));
@@ -307,7 +306,7 @@
                   <select value={t.custom_sound ? 'file:' + t.custom_sound : String(t.sound)} aria-label="Sound"
                     onchange={(e) => { const v = e.currentTarget.value; set(i, v.startsWith('file:') ? { custom_sound: v.slice(5) } : { custom_sound: '', sound: +v }); }}>
                     <option value="0">None</option>
-                    <optgroup label="Game sounds (hear them in game)">{#each Array.from({ length: 16 }, (_, k) => k + 1) as n (n)}<option value={String(n)}>Game sound {n}</option>{/each}</optgroup>
+                    <optgroup label="Game sounds (▶ plays them from your game install)">{#each Array.from({ length: 16 }, (_, k) => k + 1) as n (n)}<option value={String(n)}>Game sound {n}</option>{/each}</optgroup>
                     {#if info?.sounds.length}<optgroup label="ExileKit and your sounds (▶ plays them)">{#each info.sounds as f (f)}<option value={'file:' + f}>{f}</option>{/each}</optgroup>{/if}
                   </select>
                 </label>

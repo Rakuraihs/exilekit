@@ -32,6 +32,8 @@ Download the latest `ExileKit_x.y.z_x64-setup.exe` (installer) or `ExileKit_x.y.
   poe.ninja directly.
 - Rare-item searches go to the official trade site from your PC, with an identifiable User-Agent, and follow the
   site's rate limits (the app refuses a search before it would hit the limit).
+- The Loot Filter page can play the game's alert sounds 1-16 so you can pick one by ear. It reads them from your own
+  game install when you press play; no game sound is copied, stored or shipped with ExileKit.
 - Forecasts are a trend line through recent prices extended one day. They are not financial advice.
 
 ## Build from source
@@ -55,3 +57,7 @@ matching section of [CHANGELOG.md](CHANGELOG.md) as patch notes.
 
 MIT. ExileKit is a fan-made tool and is not affiliated with or endorsed by Grinding Gear Games. Path of Exile is a
 trademark of Grinding Gear Games.
+
+Game alert sounds are decoded with [lewton](https://github.com/RustAudio/lewton) (MIT/Apache-2.0) and two Vorbis
+setup packets from [vgmstream](https://github.com/vgmstream/vgmstream) (ISC-style licence, see
+`src-tauri/src/vorbis/NOTICE`).
