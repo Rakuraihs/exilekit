@@ -45,7 +45,7 @@
       <h3>Watchlist</h3>
       {#each watch as w (w.k)}
         <button class="line ghost" onclick={() => { app.economyType = w.k.split('/')[0]; app.page = 'economy'; }}>
-          {#if w.hit!.item.icon}<img class="icon-img" src={w.hit!.item.icon} alt="" />{/if}
+          {#if w.hit!.item.icon}<img class="icon-img" src={w.hit!.item.icon} alt="" data-tip={w.hit!.item.name} />{/if}
           <span class="grow name">{w.hit!.item.name}</span>
           <Spark values={w.hit!.item.spark} width={60} height={20} />
           <b class="gold">{price(w.hit!.item.value, rates())}</b>

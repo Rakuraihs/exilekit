@@ -100,7 +100,7 @@
           <tbody>
             {#each rows.slice(0, 400) as r (r.key)}
               <tr class:sel={sel?.key === r.key} onclick={() => open(r)}>
-                <td><div class="row">{#if r.item.icon}<img class="icon-img" src={r.item.icon} alt="" loading="lazy" />{/if}<div><div>{r.item.name}</div>{#if r.item.base || r.item.variant}<div class="faint small">{[r.item.base, r.item.variant].filter(Boolean).join(' · ')}</div>{/if}</div></div></td>
+                <td><div class="row">{#if r.item.icon}<img class="icon-img" src={r.item.icon} alt="" data-tip={r.item.name} loading="lazy" />{/if}<div><div>{r.item.name}</div>{#if r.item.base || r.item.variant}<div class="faint small">{[r.item.base, r.item.variant].filter(Boolean).join(' · ')}</div>{/if}</div></div></td>
                 <td class="num"><b class="gold">{price(r.item.value, rates(), mode)}</b><div class="faint small">{alt(r.item.value, rates())}</div></td>
                 <td class="num" class:up={(r.ch24 ?? 0) > 0} class:down={(r.ch24 ?? 0) < 0}>{pct(r.ch24)}</td>
                 <td class="num" class:up={(r.item.change ?? 0) > 0} class:down={(r.item.change ?? 0) < 0}>{pct(r.item.change)}</td>

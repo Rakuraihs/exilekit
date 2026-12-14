@@ -40,7 +40,7 @@
         <h2 class={col.cls}>{col.title}</h2>
         {#each col.rows as m (m.key)}
           <div class="line">
-            {#if m.item.icon}<img class="icon-img" src={m.item.icon} alt="" loading="lazy" />{/if}
+            {#if m.item.icon}<img class="icon-img" src={m.item.icon} alt="" data-tip={m.item.name} loading="lazy" />{/if}
             <div class="grow name"><div>{m.item.name}</div><div class="faint small">{m.cat}</div></div>
             <Spark values={m.item.spark} width={64} height={20} />
             <span class="gold">{price(m.item.value, rates())}</span>
