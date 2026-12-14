@@ -4,6 +4,8 @@ All notable changes to ExileKit. Format: [Keep a Changelog](https://keepachangel
 
 ## [Unreleased]
 
+## [0.2.5] - 2026-12-14
+
 ### Fixed
 - Hovering an item's icon shows its name, also where a narrow panel leaves no room for the name (Market Movers).
 
