@@ -508,16 +508,10 @@ impl Trade {
 
     /// Fetch up to 10 listings of a search by their result hashes (the trade site's own limit per request).
     pub async fn fetch(&self, query_id: &str, hashes: &[String]) -> Result<Vec<Listing>, String> {
-        let ok = |s: &str| {
-            !s.is_empty()
-                && s.len() <= 128
-                && s.chars()
-                    .all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_')
-        };
         if hashes.is_empty() {
             return Ok(vec![]);
         }
-        if hashes.len() > 10 || !ok(query_id) || !hashes.iter().all(|h| ok(h)) {
+        if !listing_request_ok(query_id, hashes) {
             return Err("Bad trade listing request".into());
         }
         let fetched = self
@@ -542,6 +536,18 @@ impl Trade {
             })
             .collect())
     }
+}
+
+/// What "Show 10 more" may send back to the trade site: at most 10 hashes and ids that are URL-safe as they are.
+/// PoE2 search ids are long (base64url, ~150 characters as of 2026-12-15), so the cap is generous.
+fn listing_request_ok(query_id: &str, hashes: &[String]) -> bool {
+    let ok = |s: &str| {
+        !s.is_empty()
+            && s.len() <= 1024
+            && s.chars()
+                .all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_')
+    };
+    hashes.len() <= 10 && ok(query_id) && hashes.iter().all(|h| ok(h))
 }
 
 pub fn urlencode(s: &str) -> String {
@@ -655,6 +661,12 @@ mod tests {
             ]
         );
         assert!(q["query"].get("type").is_none());
+        // A real PoE2 search id (2026-12-15) passes; anything that would change the URL does not.
+        let id = "H4sIAAAAAAAAA6tWKi5JLCktVrKqVsovKMnMz1OyUkosS8zMSUzKSVWq1VEqqSxIBYp5pCaWVSo4peaUKOkopWXmlKQWgTWBpOOR-EjMosSizJJKFJOBQkBDQQAAGK--RHkAAAA";
+        let h = vec!["a".repeat(64)];
+        assert!(listing_request_ok(id, &h));
+        assert!(!listing_request_ok("x/../y", &h) && !listing_request_ok(id, &vec!["a,b".into()]));
+        assert!(!listing_request_ok(id, &vec!["a".to_string(); 11]));
         assert_eq!(urlencode("HC Conquerors"), "HC%20Conquerors");
         assert_eq!(parse_rules("5:10:60,15:60:300"), vec![(5, 10), (15, 60)]);
     }
