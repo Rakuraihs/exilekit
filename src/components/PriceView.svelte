@@ -300,7 +300,7 @@
             onmouseenter={(e) => l.mods?.length && pinned !== i && peekAt(i, e)} onmouseleave={() => (peek = null)}
             onfocus={(e) => peekAt(i, e)} onblur={() => (peek = null)} onclick={() => pin(i)} title="Click to keep it open beside the price check">
             <b class="gold">{num(l.amount)} {l.currency}</b>
-            {#if d != null && unitOf(d, mode) !== l.currency}<span class="faint" data-tip={alt(d, rates, mode)}>({show(d)})</span>{/if}
+            {#if d != null && unitOf(d, mode, rates) !== l.currency}<span class="faint" data-tip={alt(d, rates, mode)}>({show(d)})</span>{/if}
             <span class="grow"></span>
             <span class="faint">{l.account ?? ''}</span>
             <span class="muted">{ago(l.indexed)}</span>

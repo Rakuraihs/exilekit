@@ -27,7 +27,12 @@ describe('forecast', () => {
 describe('format', () => {
   it('formats prices adaptively', () => {
     expect(price(2.5, rates)).toBe('2.5 div');
-    expect(price(0.5, rates)).toBe('40 ex');
+    // Adaptive: ex under 1 chaos, chaos under 1 div, div above (here 1 chaos = 4 ex); under 1 ex it stays ex.
+    expect(price(0.5, rates)).toBe('10 chaos');
+    expect(price(0.03, rates)).toBe('2.4 ex');
+    expect(price(0.01, rates)).toBe('0.8 ex');
+    expect(price(1 / 18.2, { exalted: 78.7, chaos: 18.2 })).toBe('1 chaos'); // a Chaos Orb itself, after rounding
+    expect(price(0.5, { exalted: 0, chaos: 0 })).toBe('0.5 div'); // no rates: div only
     expect(price(null, rates)).toBe('—');
     expect(num(0.123)).toBe('0.12');
     expect(toDiv(40, 'exalted', rates)).toBe(0.5);
@@ -38,9 +43,9 @@ describe('format', () => {
     const cur = [{ id: 'chance', name: 'Orb of Chance', value: 0.25 }] as Parameters<typeof price>[3];
     expect(price(0.5, rates, 'chaos')).toBe('10 chaos');
     expect(price(0.5, rates, 'chance', cur)).toBe('2 chance');
-    expect(price(0.5, rates, 'annul', cur)).toBe('40 ex'); // price unknown: falls back to adaptive
+    expect(price(0.5, rates, 'annul', cur)).toBe('10 chaos'); // price unknown: falls back to adaptive
     expect(price(0.05, rates, 'divine')).toBe('0.05 div');
-    expect(alt(0.5, rates)).toBe('0.5 div · 10 chaos');
+    expect(alt(0.5, rates)).toBe('0.5 div · 40 ex');
     expect(alt(0.5, rates, 'chance')).toBe('0.5 div · 40 ex · 10 chaos');
   });
 });

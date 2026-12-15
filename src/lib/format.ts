@@ -1,8 +1,8 @@
 import type { Category, EconItem, Item, Mod, Rates } from './types';
 
-/** Currencies a price can be shown in. The id is the poe.ninja Currency id (adaptive: ex under 1 div, div above). */
+/** Currencies a price can be shown in. The id is the poe.ninja Currency id (adaptive: the biggest of ex / chaos / div it reaches 1 of). */
 export const UNITS = [
-  { id: 'adaptive', label: 'Adaptive (ex / div)', short: '' },
+  { id: 'adaptive', label: 'Adaptive (ex / chaos / div)', short: '' },
   { id: 'divine', label: 'Divine Orb', short: 'div' },
   { id: 'exalted', label: 'Exalted Orb', short: 'ex' },
   { id: 'chaos', label: 'Chaos Orb', short: 'chaos' },
@@ -11,8 +11,14 @@ export const UNITS = [
   { id: 'alch', label: 'Orb of Alchemy', short: 'alch' },
 ];
 
-/** The currency a price in `mode` is shown in (adaptive resolves to ex or div). */
-export const unitOf = (div: number, mode: string) => (mode === 'adaptive' || !UNITS.some((u) => u.id === mode) ? (div < 1 ? 'exalted' : 'divine') : mode);
+/** The currency a price in `mode` is shown in. Adaptive: the biggest of ex / chaos / div the price reaches 1 of
+ *  (so "3 ex", then "2 chaos", then "1.5 div"); under 1 of each, the cheapest coin. Without rates: ex or div. */
+export function unitOf(div: number, mode: string, rates?: Rates): string {
+  if (mode !== 'adaptive' && UNITS.some((u) => u.id === mode)) return mode;
+  const coins = ([['divine', 1], ['exalted', rates?.exalted || 0], ['chaos', rates?.chaos || 0]] as const).filter(([, per]) => per > 0);
+  const reached = coins.filter(([, per]) => div * per >= 0.995).sort((a, b) => a[1] - b[1]); // 0.5%: a coin priced against its own rate
+  return (reached[0] ?? [...coins].sort((a, b) => b[1] - a[1])[0])[0];
+}
 
 /** How many of a currency one Divine Orb buys; null when its price is unknown. */
 function perDiv(unit: string, rates: Rates, currency?: EconItem[]): number | null {
@@ -26,7 +32,7 @@ function perDiv(unit: string, rates: Rates, currency?: EconItem[]): number | nul
 /** Price in Divine Orbs -> readable "1.25 div" / "37 ex" / "4 chance", in the chosen currency (`currency` = poe.ninja Currency items). */
 export function price(div: number | null | undefined, rates: Rates, mode = 'adaptive', currency?: EconItem[]): string {
   if (div == null || !isFinite(div)) return '—';
-  const unit = unitOf(div, mode), per = perDiv(unit, rates, currency);
+  const unit = unitOf(div, mode, rates), per = perDiv(unit, rates, currency);
   if (per == null) return price(div, rates);
   return `${num(div * per, unit === 'divine' ? 3 : 2)} ${UNITS.find((u) => u.id === unit)!.short}`;
 }
@@ -34,7 +40,7 @@ export function price(div: number | null | undefined, rates: Rates, mode = 'adap
 /** The same price in div, ex and chaos, minus the one the main price is already in. */
 export function alt(div: number | null | undefined, rates: Rates, mode = 'adaptive'): string {
   if (div == null || !isFinite(div)) return '';
-  const shown = unitOf(div, mode);
+  const shown = unitOf(div, mode, rates);
   return ['divine', 'exalted', 'chaos'].filter((u) => u !== shown).map((u) => price(div, rates, u)).join(' · ');
 }
 

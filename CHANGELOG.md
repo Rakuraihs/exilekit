@@ -17,6 +17,7 @@ All notable changes to ExileKit. Format: [Keep a Changelog](https://keepachangel
   watchlist).
 
 ### Changed
+- "Adaptive" prices now use chaos too: ex under 1 chaos, chaos under 1 div, div above.
 - Price Checker, Economy, Market Movers, Trade Links and the title bar fit narrow windows and large text sizes: the
   price check stacks into one column, Economy hides the trend and volume columns, the Movers lists stack, and page
   titles no longer get squeezed by the text beside them.
@@ -24,7 +25,10 @@ All notable changes to ExileKit. Format: [Keep a Changelog](https://keepachangel
   "Advanced copy" brings back Ctrl+Alt+C, with roll ranges and mod tiers, for those who want them.
 
 ### Fixed
-- Hovering a trade listing showed nothing: the trade site sends PoE2 mods in a different shape, which is read now.
+- A title next to controls (like a category name beside "Price tiers on") no longer gets squeezed into them, and a loot
+  filter tier's map icon pickers wrap inside the card instead of running past its edge.
+- The Economy table fits narrow windows (like a portrait screen): item names wrap and the trend column hides below
+  640 px, so nothing is cut off at the right.
 - Number boxes in the trade search grow to fit their number instead of cutting it off.
 
 
