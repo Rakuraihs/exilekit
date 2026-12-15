@@ -1,8 +1,8 @@
 <script lang="ts">
   import Spark from '../components/Spark.svelte';
   import { api } from '../lib/api';
-  import { pct, price } from '../lib/format';
-  import { app, lookup, rates, type Page } from '../lib/store.svelte';
+  import { pct } from '../lib/format';
+  import { app, lookup, money, moneyAlt, rates, type Page } from '../lib/store.svelte';
   import type { PriceResult } from '../lib/types';
 
   const tiles: { page: Page; title: string; text: string; hotkey?: string }[] = [
@@ -48,7 +48,7 @@
           {#if w.hit!.item.icon}<img class="icon-img" src={w.hit!.item.icon} alt="" data-tip={w.hit!.item.name} />{/if}
           <span class="grow name">{w.hit!.item.name}</span>
           <Spark values={w.hit!.item.spark} width={60} height={20} />
-          <b class="gold">{price(w.hit!.item.value, rates())}</b>
+          <b class="gold" data-tip={moneyAlt(w.hit!.item.value)}>{money(w.hit!.item.value)}</b>
         </button>
       {:else}<p class="muted">Star items in Economy or after a price check to follow them here.</p>{/each}
     </section>

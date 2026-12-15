@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { forecast } from './forecast';
-import { median, neighbours, num, price, toDiv } from './format';
+import { alt, median, neighbours, num, price, toDiv } from './format';
 
 const rates = { exalted: 80, chaos: 20 };
 
@@ -33,6 +33,15 @@ describe('format', () => {
     expect(toDiv(40, 'exalted', rates)).toBe(0.5);
     expect(toDiv(1, 'mirror', rates)).toBeNull();
     expect(median([3, 1, 2, 10])).toBe(2.5);
+  });
+  it('shows prices in the picked currency, with div / ex / chaos alongside', () => {
+    const cur = [{ id: 'chance', name: 'Orb of Chance', value: 0.25 }] as Parameters<typeof price>[3];
+    expect(price(0.5, rates, 'chaos')).toBe('10 chaos');
+    expect(price(0.5, rates, 'chance', cur)).toBe('2 chance');
+    expect(price(0.5, rates, 'annul', cur)).toBe('40 ex'); // price unknown: falls back to adaptive
+    expect(price(0.05, rates, 'divine')).toBe('0.05 div');
+    expect(alt(0.5, rates)).toBe('0.5 div · 10 chaos');
+    expect(alt(0.5, rates, 'chance')).toBe('0.5 div · 40 ex · 10 chaos');
   });
 });
 

@@ -37,7 +37,7 @@
 </script>
 
 <div class="page fade-in">
-  <div class="row"><h1 class="grow">Price Checker</h1><span class="muted">In game: hover an item, press <kbd>{app.settings?.hotkeys.price_check || 'Ctrl+E'}</kbd></span></div>
+  <div class="row wrap"><h1 class="grow">Price Checker</h1><span class="muted">In game: hover an item, press <kbd>{app.settings?.hotkeys.price_check || 'Ctrl+E'}</kbd></span></div>
   <div class="layout">
     <div class="left">
       <div class="panel box">
@@ -70,6 +70,8 @@
   .layout { display: grid; grid-template-columns: 340px minmax(0, 1fr); gap: 14px; min-height: 0; flex: 1; }
   .left { display: flex; flex-direction: column; gap: 12px; min-height: 0; }
   .right { overflow: auto; min-height: 0; padding-right: 4px; }
+  /* Narrow window: one column that scrolls, the result above the paste box. */
+  @media (max-width: 860px) { .layout { grid-template-columns: minmax(0, 1fr); overflow: auto; } .layout > * { min-height: auto; } .right { order: -1; overflow: visible; } }
 
   .box p { margin: 0; font-size: 13px; }
   .line { width: 100%; justify-content: flex-start; height: 32px; font-size: 13px; }
