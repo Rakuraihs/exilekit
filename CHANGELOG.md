@@ -4,6 +4,12 @@ All notable changes to ExileKit. Format: [Keep a Changelog](https://keepachangel
 
 ## [Unreleased]
 
+### Added
+- Loot filter: "Cover every item" adds a tier from 0, so every currency, unique and gem gets an ExileKit look, including
+  cheap ones and those poe.ninja has no reliable price for. Before, items under your lowest tier kept your filter's look.
+- Loot filter: gold piles are highlighted by size (5000+ and 2000+, plus every pile with a tier from 0).
+- Loot filter: white (normal) bases of a unique worth 1 Divine or more get a green chance-base label.
+
 ## [0.2.5] - 2026-12-14
 
 ### Fixed
