@@ -62,7 +62,6 @@
   .seg button:first-child { border-radius: 6px 0 0 6px; }
   .seg button:last-child { border-radius: 0 6px 6px 0; border-left: none; }
   .seg .on { background: linear-gradient(#a27b35, #7a5a22); color: #160f06; border-color: #8c6a2e; }
-  h1 { flex: 1 1 220px; }
   .note { margin: 0; font-size: 12px; }
   .cols { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; flex: 1; min-height: 0; }
   .box { overflow: auto; }

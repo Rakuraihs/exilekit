@@ -11,7 +11,8 @@ export const UNITS = [
   { id: 'alch', label: 'Orb of Alchemy', short: 'alch' },
 ];
 
-const unitOf = (div: number, mode: string) => (mode === 'adaptive' || !UNITS.some((u) => u.id === mode) ? (div < 1 ? 'exalted' : 'divine') : mode);
+/** The currency a price in `mode` is shown in (adaptive resolves to ex or div). */
+export const unitOf = (div: number, mode: string) => (mode === 'adaptive' || !UNITS.some((u) => u.id === mode) ? (div < 1 ? 'exalted' : 'divine') : mode);
 
 /** How many of a currency one Divine Orb buys; null when its price is unknown. */
 function perDiv(unit: string, rates: Rates, currency?: EconItem[]): number | null {

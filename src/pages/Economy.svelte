@@ -163,7 +163,6 @@
   .fc { font-size: 13px; padding: 6px 10px; border-radius: 6px; background: #1a130c; border: 1px solid var(--line); }
   .fc-up { color: var(--up); } .fc-down { color: var(--down); } .fc-flat { color: var(--currency); }
   .find { width: 280px; max-width: 100%; }
-  .top h1 { flex: 1 1 160px; }
   /* Narrow window: the trend and volume columns go first, so price and change stay readable. */
   @media (max-width: 760px) { aside { width: 140px; } .main { padding: var(--space-3); } th:nth-child(5), td:nth-child(5), th:nth-child(6), td:nth-child(6) { display: none; } td:first-child, td .small { white-space: normal; } }
   p { margin: 0; }

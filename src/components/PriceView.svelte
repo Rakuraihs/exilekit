@@ -2,7 +2,7 @@
   import { untrack } from 'svelte';
   import { api } from '../lib/api';
   import { forecast, type Forecast } from '../lib/forecast';
-  import { ago, alt, compare, median, modKey, num, pct, price, roll, slotName, slotOf, toDiv } from '../lib/format';
+  import { ago, alt, compare, median, modKey, num, pct, price, roll, slotName, slotOf, toDiv, unitOf } from '../lib/format';
   import { app, category, saveSettings, toggleWatch, uid, unit } from '../lib/store.svelte';
   import type { PriceResult, SearchSpec, TradeResult } from '../lib/types';
   import CurrencyPairs from './CurrencyPairs.svelte';
@@ -142,7 +142,7 @@
     <div class="price-box panel">
       <div class="row">
         <div class="grow">
-          <div class="row label-row"><div class="label muted grow">poe.ninja price{#if it.stack && it.stack > 1} · each{/if}</div><CurrencySelect small /></div>
+          <div class="row label-row"><div class="label muted grow">poe.ninja price{#if it.stack && it.stack > 1} · each{/if}</div>{#if !compact}<CurrencySelect small />{/if}</div>
           <div class="price display">{show(hit.item.value)}</div>
           <div class="faint">{alt(hit.item.value, rates, mode)}{#if it.stack && it.stack > 1} · stack of {it.stack} = <b class="gold">{show(hit.item.value * it.stack)}</b>{/if}</div>
           {#if hit.category === 'Currency'}<CurrencyPairs item={hit.item} />{/if}
@@ -232,7 +232,7 @@
           <div class="price display">{estimate != null ? `≈ ${show(estimate)}` : 'No listings'}</div>
           {#if estimate != null}<div class="faint">{alt(estimate, rates, mode)}</div>{/if}
         </div>
-        {#if !hit}<CurrencySelect small />{/if}
+        {#if !hit && !compact}<CurrencySelect small />{/if}
         <button class="sm" onclick={() => api.openUrl(trade!.url)}>Open on trade ↗</button>
         <button class="sm" onclick={saveSearch} disabled={saved}>{saved ? 'Saved' : 'Save search'}</button>
       </div>
@@ -241,7 +241,7 @@
           {@const d = listingDiv[i]}
           <div class="lrow">
             <b class="gold">{num(l.amount)} {l.currency}</b>
-            {#if d != null}<span class="faint" data-tip={alt(d, rates, mode)}>({show(d)})</span>{/if}
+            {#if d != null && unitOf(d, mode) !== l.currency}<span class="faint" data-tip={alt(d, rates, mode)}>({show(d)})</span>{/if}
             <span class="grow"></span>
             <span class="faint">{l.account ?? ''}</span>
             <span class="muted">{ago(l.indexed)}</span>
