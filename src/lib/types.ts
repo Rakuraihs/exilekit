@@ -16,15 +16,15 @@ export interface Category { type: string; kind: 'exchange' | 'stash'; label: str
 export interface Snapshot { updatedAt: string; league: string; rates: Rates; categories: Category[] }
 export interface League { id: string; name: string; slug: string }
 export interface EconView { snapshot: Snapshot; change24: Record<string, number>; leagues: League[] }
-export interface StatFilter { id: string; text: string; kind: string; value: number | null; min: number | null; enabled: boolean }
+export interface StatFilter { id: string; text: string; kind: string; value: number | null; min: number | null; max?: number | null; enabled: boolean }
 export interface SearchSpec {
   league: string; status: string; category: string | null; base: string | null; use_base: boolean; name: string | null;
   rarity: string | null; ilvl_min: number | null; use_ilvl: boolean; gem_level: number | null; waystone_tier: number | null;
   pdps_min: number | null; use_pdps: boolean; edps_min: number | null; use_edps: boolean; corrupted: boolean | null;
-  stats: StatFilter[]; unmatched: string[];
+  stats: StatFilter[]; unmatched: string[]; sort_desc?: boolean;
 }
-export interface Listing { amount: number; currency: string; indexed: string | null; account: string | null }
-export interface TradeResult { total: number; listings: Listing[]; url: string }
+export interface Listing { amount: number; currency: string; indexed: string | null; account: string | null; mods?: { kind: string; text: string; tier?: string | null }[] }
+export interface TradeResult { total: number; listings: Listing[]; url: string; query_id?: string; rest?: string[] }
 export interface NinjaHit { key: string; category: string; item: EconItem; change24: number | null }
 export interface PriceResult {
   item: Item; rates: Rates; ninja: NinjaHit[]; spec: SearchSpec | null; trade: TradeResult | null;

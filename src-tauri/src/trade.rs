@@ -1,5 +1,5 @@
 //! Official trade site (pathofexile.com/api/trade2): stat lookup, search, fetch, rate limits.
-use crate::item::{stat_key, trade_category, Item};
+use crate::item::{clean_mod, stat_key, trade_category, Item};
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use std::collections::{HashMap, VecDeque};
@@ -16,6 +16,9 @@ pub struct StatFilter {
     pub kind: String,
     pub value: Option<f64>,
     pub min: Option<f64>,
+    /// Upper bound, typed by the user in the popup; None = no limit.
+    #[serde(default)]
+    pub max: Option<f64>,
     pub enabled: bool,
 }
 
@@ -42,6 +45,9 @@ pub struct SearchSpec {
     pub stats: Vec<StatFilter>,
     /// Mod lines no trade stat matched (shown greyed out).
     pub unmatched: Vec<String>,
+    /// Most expensive first instead of cheapest first.
+    #[serde(default)]
+    pub sort_desc: bool,
 }
 
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
@@ -50,6 +56,45 @@ pub struct Listing {
     pub currency: String,
     pub indexed: Option<String>,
     pub account: Option<String>,
+    /// The listed item's mod lines (implicit, augment, explicit...), cleaned like a copied item's.
+    #[serde(default)]
+    pub mods: Vec<ListingMod>,
+}
+
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
+pub struct ListingMod {
+    /// implicit | rune | enchant | explicit | fractured | desecrated | crafted
+    pub kind: String,
+    pub text: String,
+    /// Affix tier as the trade site gives it ("P10" = prefix tier 10, "S3" = suffix tier 3).
+    #[serde(default)]
+    pub tier: Option<String>,
+}
+
+/// The mod lists of a fetched trade item, in tooltip order. PoE2 sends each mod as an object
+/// (`description`, `mods[].tier`); a plain string (the PoE1 shape) is read too.
+fn listing_mods(item: &Value) -> Vec<ListingMod> {
+    [
+        ("enchantMods", "enchant"),
+        ("runeMods", "rune"),
+        ("implicitMods", "implicit"),
+        ("fracturedMods", "fractured"),
+        ("explicitMods", "explicit"),
+        ("desecratedMods", "desecrated"),
+        ("craftedMods", "crafted"),
+    ]
+    .iter()
+    .flat_map(|(key, kind)| {
+        item[key].as_array().into_iter().flatten().filter_map(|m| {
+            let text = m.as_str().or_else(|| m["description"].as_str())?;
+            Some(ListingMod {
+                kind: kind.to_string(),
+                text: clean_mod(text).0,
+                tier: m["mods"][0]["tier"].as_str().map(str::to_string),
+            })
+        })
+    })
+    .collect()
 }
 
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
@@ -57,6 +102,11 @@ pub struct TradeResult {
     pub total: u64,
     pub listings: Vec<Listing>,
     pub url: String,
+    /// The search id and the result hashes not fetched yet, for "Show 10 more".
+    #[serde(default)]
+    pub query_id: String,
+    #[serde(default)]
+    pub rest: Vec<String>,
 }
 
 struct StatEntry {
@@ -355,6 +405,7 @@ impl Trade {
                 kind: m.kind.clone(),
                 value,
                 min,
+                max: None,
                 enabled,
             });
         }
@@ -394,7 +445,16 @@ impl Trade {
             .stats
             .iter()
             .filter(|s| s.enabled)
-            .map(|s| json!({ "id": s.id, "value": s.min.map(|m| json!({ "min": m })).unwrap_or(json!({})), "disabled": false }))
+            .map(|s| {
+                let mut v = serde_json::Map::new();
+                if let Some(m) = s.min {
+                    v.insert("min".into(), json!(m));
+                }
+                if let Some(m) = s.max {
+                    v.insert("max".into(), json!(m));
+                }
+                json!({ "id": s.id, "value": v, "disabled": false })
+            })
             .collect();
         let mut q = json!({
             "status": { "option": spec.status },
@@ -414,7 +474,7 @@ impl Trade {
         if let Some(n) = &spec.name {
             q["name"] = json!(n);
         }
-        json!({ "query": q, "sort": { "price": "asc" } })
+        json!({ "query": q, "sort": { "price": if spec.sort_desc { "desc" } else { "asc" } } })
     }
 
     pub async fn search(&self, spec: &SearchSpec) -> Result<TradeResult, String> {
@@ -429,27 +489,38 @@ impl Trade {
         let id = body["id"].as_str().unwrap_or_default().to_string();
         let total = body["total"].as_u64().unwrap_or(0);
         let url = format!("{SITE}/{league}/{id}");
-        let hashes: Vec<&str> = body["result"]
+        let mut hashes: Vec<String> = body["result"]
             .as_array()
             .into_iter()
             .flatten()
-            .filter_map(|v| v.as_str())
-            .take(10)
+            .filter_map(|v| v.as_str().map(str::to_string))
             .collect();
+        let rest = hashes.split_off(hashes.len().min(10));
+        let listings = self.fetch(&id, &hashes).await?;
+        Ok(TradeResult {
+            total,
+            listings,
+            url,
+            query_id: id,
+            rest,
+        })
+    }
+
+    /// Fetch up to 10 listings of a search by their result hashes (the trade site's own limit per request).
+    pub async fn fetch(&self, query_id: &str, hashes: &[String]) -> Result<Vec<Listing>, String> {
         if hashes.is_empty() {
-            return Ok(TradeResult {
-                total,
-                listings: vec![],
-                url,
-            });
+            return Ok(vec![]);
+        }
+        if !listing_request_ok(query_id, hashes) {
+            return Err("Bad trade listing request".into());
         }
         let fetched = self
             .send(
                 self.client
-                    .get(format!("{API}/fetch/{}?query={id}", hashes.join(","))),
+                    .get(format!("{API}/fetch/{}?query={query_id}", hashes.join(","))),
             )
             .await?;
-        let listings = fetched["result"]
+        Ok(fetched["result"]
             .as_array()
             .into_iter()
             .flatten()
@@ -460,15 +531,23 @@ impl Trade {
                     currency: l["price"]["currency"].as_str()?.to_string(),
                     indexed: l["indexed"].as_str().map(str::to_string),
                     account: l["account"]["name"].as_str().map(str::to_string),
+                    mods: listing_mods(&r["item"]),
                 })
             })
-            .collect();
-        Ok(TradeResult {
-            total,
-            listings,
-            url,
-        })
+            .collect())
     }
+}
+
+/// What "Show 10 more" may send back to the trade site: at most 10 hashes and ids that are URL-safe as they are.
+/// PoE2 search ids are long (base64url, ~150 characters as of 2026-12-15), so the cap is generous.
+fn listing_request_ok(query_id: &str, hashes: &[String]) -> bool {
+    let ok = |s: &str| {
+        !s.is_empty()
+            && s.len() <= 1024
+            && s.chars()
+                .all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_')
+    };
+    hashes.len() <= 10 && ok(query_id) && hashes.iter().all(|h| ok(h))
 }
 
 pub fn urlencode(s: &str) -> String {
@@ -547,8 +626,10 @@ mod tests {
                 kind: "explicit".into(),
                 value: Some(10.0),
                 min: Some(9.0),
+                max: Some(12.0),
                 enabled: true,
             }],
+            sort_desc: true,
             ..Default::default()
         };
         let q = Trade::query(&spec);
@@ -561,7 +642,31 @@ mod tests {
             57.0
         );
         assert_eq!(q["query"]["stats"][0]["filters"][0]["value"]["min"], 9.0);
+        assert_eq!(q["query"]["stats"][0]["filters"][0]["value"]["max"], 12.0);
+        assert_eq!(q["sort"]["price"], "desc");
+        // A fetched item's mods come back cleaned, in tooltip order, tagged by kind.
+        // PoE2 objects (as fetched 2026-12-15) and PoE1 strings both read.
+        let m = listing_mods(&json!({
+            "explicitMods": [{"description": "+27% to [Lightning|Lightning] [Resistances|Resistance]", "domain": "explicit",
+                "mods": [{"name": "of the Squall", "tier": "S3", "magnitudes": [{"min": "26", "max": "30"}]}]}],
+            "implicitMods": ["+18% to [Fire|Fire] Resistance"],
+        }));
+        assert_eq!(
+            m.iter()
+                .map(|x| (x.kind.as_str(), x.text.as_str(), x.tier.as_deref()))
+                .collect::<Vec<_>>(),
+            [
+                ("implicit", "+18% to Fire Resistance", None),
+                ("explicit", "+27% to Lightning Resistance", Some("S3"))
+            ]
+        );
         assert!(q["query"].get("type").is_none());
+        // A real PoE2 search id (2026-12-15) passes; anything that would change the URL does not.
+        let id = "H4sIAAAAAAAAA6tWKi5JLCktVrKqVsovKMnMz1OyUkosS8zMSUzKSVWq1VEqqSxIBYp5pCaWVSo4peaUKOkopWXmlKQWgTWBpOOR-EjMosSizJJKFJOBQkBDQQAAGK--RHkAAAA";
+        let h = vec!["a".repeat(64)];
+        assert!(listing_request_ok(id, &h));
+        assert!(!listing_request_ok("x/../y", &h) && !listing_request_ok(id, &["a,b".into()]));
+        assert!(!listing_request_ok(id, &vec!["a".to_string(); 11]));
         assert_eq!(urlencode("HC Conquerors"), "HC%20Conquerors");
         assert_eq!(parse_rules("5:10:60,15:60:300"), vec![(5, 10), (15, 60)]);
     }

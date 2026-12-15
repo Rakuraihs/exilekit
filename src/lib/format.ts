@@ -159,6 +159,18 @@ function stats(it: Item): Map<string, number> {
 }
 const LOCAL_WEAPON = /^(Adds # to # \w+ Damage|#% increased Physical Damage|#% increased Attack Speed|\+#% to Critical Hit Chance)$/;
 const LOCAL_DEFENCE = /^(\+# to (Armour|Evasion Rating|maximum Energy Shield)|#% increased (Armour|Evasion Rating|Energy Shield|Armour and Evasion|Armour and Energy Shield|Evasion and Energy Shield|Armour, Evasion and Energy Shield|Block chance))$/;
+const modLabel = (t: string) => t.replace(/\d+(?:\.\d+)?/g, '#');
+/** A trade listing's mod lines against an item's mods, line by line (numbers as '#'): each line's change against
+ *  the item's same mod (null = the item lacks it), and the item's mods the listing lacks. */
+export function modsVs(lines: string[], it: Item) {
+  const mine = new Map(it.mods.filter((m) => m.values.length).map((m) => [modLabel(m.text), m]));
+  const rows = lines.map((text) => {
+    const v = (text.match(/\d+(?:\.\d+)?/g) ?? []).map(Number), m = mine.get(modLabel(text));
+    return { text, delta: m && v.length ? avg(v) - avg(m.values) : null, theirs: !m };
+  });
+  const seen = new Set(lines.map(modLabel));
+  return { rows, missing: [...mine.entries()].filter(([k]) => !seen.has(k)).map(([, m]) => m.text) };
+}
 /** Every stat either item has, biggest change first. */
 export function compare(next: Item, mine: Item): Diff[] {
   const a = stats(next), b = stats(mine);

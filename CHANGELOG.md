@@ -5,6 +5,12 @@ All notable changes to ExileKit. Format: [Keep a Changelog](https://keepachangel
 ## [Unreleased]
 
 ### Added
+- Click a trade listing to keep it open in a side panel next to the price check (the popup widens for it); hover still
+  shows a quick look. "Show 10 more" loads further listings, and the list scrolls instead of growing.
+- Price check trade listings: hover (or focus) a listing to see its mods next to the item you checked, each with
+  ▲/▼ against your roll, plus the mods only one of them has.
+- Price check trade search: a max box next to every min, a "Most expensive first" order, and the currency picker in
+  the listings box (also in the hotkey price window).
 - Choose the currency prices are shown in: Divine, Exalted, Chaos, Annulment, Chance or Alchemy (or adaptive ex / div).
   The picker is on Price Checker, Economy, Market Movers and Settings, and one choice applies everywhere.
 - Every price also shows its cost in div, ex and chaos underneath (on hover in Market Movers and the Dashboard
@@ -23,6 +29,8 @@ All notable changes to ExileKit. Format: [Keep a Changelog](https://keepachangel
   filter tier's map icon pickers wrap inside the card instead of running past its edge.
 - The Economy table fits narrow windows (like a portrait screen): item names wrap and the trend column hides below
   640 px, so nothing is cut off at the right.
+- Number boxes in the trade search grow to fit their number instead of cutting it off.
+
 
 ## [0.2.5] - 2026-12-14
 
