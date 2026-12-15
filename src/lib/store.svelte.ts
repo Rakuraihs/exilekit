@@ -1,4 +1,5 @@
 import { api, on } from './api';
+import { alt, price } from './format';
 import type { Category, EconItem, EconView, Settings } from './types';
 
 export type Page = 'dashboard' | 'price' | 'economy' | 'movers' | 'trade' | 'alerts' | 'filter' | 'settings';
@@ -45,6 +46,12 @@ export async function saveSettings(patch: Partial<Settings>) {
 export function rates() {
   return app.econ?.snapshot.rates ?? { exalted: 1, chaos: 1 };
 }
+
+/** The currency the user picked for prices (Settings or any price screen's picker). */
+export const unit = () => app.settings?.currency_display ?? 'adaptive';
+/** A Divine price in the picked currency, and the same price in div / ex / chaos. */
+export const money = (div: number | null | undefined) => price(div, rates(), unit(), category('Currency')?.items);
+export const moneyAlt = (div: number | null | undefined) => alt(div, rates(), unit());
 
 export function category(type: string): Category | undefined {
   return app.econ?.snapshot.categories.find((c) => c.type === type);

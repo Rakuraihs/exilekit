@@ -101,6 +101,9 @@ input[type='checkbox'] { accent-color: var(--gold); width: 16px; height: 16px; }
 /* fit-content: in a column a label would stretch full width and toggle on clicks far right of its text. */
 .check { display: inline-flex; align-items: center; gap: var(--space-2); cursor: pointer; width: fit-content; }
 .grow { flex: 1; min-width: 0; }
+/* A page title in a row keeps its width and the row wraps under it, so a narrow window never squeezes it to nothing. */
+.row:has(> h1) { flex-wrap: wrap; row-gap: var(--space-2); }
+.row > h1.grow { flex: 1 0 auto; }
 .chip {
   display: inline-flex; align-items: center; gap: 4px; height: 22px; padding: 0 8px; border-radius: 999px; font-size: 12px;
   white-space: nowrap; flex: none; /* a chip is one line; neighbours shrink instead */

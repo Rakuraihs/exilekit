@@ -4,8 +4,9 @@
   import Spark from '../components/Spark.svelte';
   import { api } from '../lib/api';
   import { forecast, type Forecast } from '../lib/forecast';
-  import { alt, pct, price } from '../lib/format';
-  import { app, rates, saveSettings, toggleWatch, uid } from '../lib/store.svelte';
+  import CurrencySelect from '../components/CurrencySelect.svelte';
+  import { pct } from '../lib/format';
+  import { app, money, moneyAlt, rates, saveSettings, toggleWatch, uid } from '../lib/store.svelte';
   import type { EconItem, Series } from '../lib/types';
 
   type Row = { key: string; type: string; item: EconItem; ch24: number | null };
@@ -20,7 +21,6 @@
   const cats = $derived(app.econ?.snapshot.categories ?? []);
   const groups = $derived([...new Set(cats.map((c) => c.group))]);
   const watch = $derived(app.settings?.watch ?? []);
-  const mode = $derived(app.settings?.currency_display ?? 'adaptive');
 
   const rows = $derived.by(() => {
     const ch = app.econ?.change24 ?? {};
@@ -77,9 +77,10 @@
     {/each}
   </aside>
   <section class="main">
-    <div class="row top">
+    <div class="row wrap top">
       <h1 class="grow">{q ? 'Search all' : app.economyType === '__watch' ? 'Watchlist' : (cats.find((c) => c.type === app.economyType)?.label ?? 'Economy')}</h1>
-      <input type="search" placeholder="Search every category…" bind:value={q} style="width: 280px" />
+      <CurrencySelect />
+      <input type="search" class="find" placeholder="Search every category…" bind:value={q} />
     </div>
     {#if !app.econ}
       <div class="empty">{app.econLoading ? 'Loading prices…' : app.econError || 'No price data yet.'}</div>
@@ -101,11 +102,11 @@
             {#each rows.slice(0, 400) as r (r.key)}
               <tr class:sel={sel?.key === r.key} onclick={() => open(r)}>
                 <td><div class="row">{#if r.item.icon}<img class="icon-img" src={r.item.icon} alt="" data-tip={r.item.name} loading="lazy" />{/if}<div><div>{r.item.name}</div>{#if r.item.base || r.item.variant}<div class="faint small">{[r.item.base, r.item.variant].filter(Boolean).join(' · ')}</div>{/if}</div></div></td>
-                <td class="num"><b class="gold">{price(r.item.value, rates(), mode)}</b><div class="faint small">{alt(r.item.value, rates())}</div></td>
+                <td class="num"><b class="gold">{money(r.item.value)}</b><div class="faint small">{moneyAlt(r.item.value)}</div></td>
                 <td class="num" class:up={(r.ch24 ?? 0) > 0} class:down={(r.ch24 ?? 0) < 0}>{pct(r.ch24)}</td>
                 <td class="num" class:up={(r.item.change ?? 0) > 0} class:down={(r.item.change ?? 0) < 0}>{pct(r.item.change)}</td>
                 <td><Spark values={r.item.spark} /></td>
-                <td class="num muted">{r.item.volume != null ? price(r.item.volume, rates()) : (r.item.listings ?? '—')}</td>
+                <td class="num muted">{r.item.volume != null ? money(r.item.volume) : (r.item.listings ?? '—')}</td>
                 <td><button class="ghost sm icon" aria-label="Watch" onclick={(e) => { e.stopPropagation(); toggleWatch(r.key); }}>{watch.includes(r.key) ? '★' : '☆'}</button></td>
               </tr>
             {:else}
@@ -119,10 +120,10 @@
   {#if sel}
     <section class="detail panel fade-in">
       <div class="row"><h2 class="grow">{sel.item.name}</h2><button class="ghost sm icon" aria-label="Close" onclick={() => (sel = null)}>✕</button></div>
-      <div class="price display">{price(sel.item.value, rates(), mode)}</div>
-      <div class="faint">{alt(sel.item.value, rates())} · 24 h {pct(sel.ch24)} · 7 d {pct(sel.item.change)}</div>
+      <div class="price display">{money(sel.item.value)}</div>
+      <div class="faint">{moneyAlt(sel.item.value)} · 24 h {pct(sel.ch24)} · 7 d {pct(sel.item.change)}</div>
       {#if sel.type === 'Currency'}<CurrencyPairs item={sel.item} />{/if}
-      {#if series}<Chart times={series.times} values={series.values} rates={rates()} />{:else}<div class="skeleton" style="height:180px"></div>{/if}
+      {#if series}<Chart times={series.times} values={series.values} />{:else}<div class="skeleton" style="height:180px"></div>{/if}
       {#if fc}
         <div class="fc fc-{fc.dir}">{fc.dir === 'up' ? '▲ Likely rising' : fc.dir === 'down' ? '▼ Likely falling' : '● Holding steady'} <span class="muted">· {pct(fc.pct24)} next 24 h · confidence {Math.round(fc.confidence * 100)}%</span></div>
         <p class="faint small">Trend line through recent prices, extended a day ahead. Markets turn; this is not advice.</p>
@@ -157,9 +158,12 @@
   tr.sel { background: #2a1f12; }
   .gold { color: var(--gold2); font-weight: 600; }
   .small { font-size: 11px; }
-  .detail { position: absolute; top: 12px; right: 12px; bottom: 12px; width: 380px; padding: 16px; display: flex; flex-direction: column; gap: 10px; overflow: auto; box-shadow: -12px 0 40px rgba(0,0,0,.55); z-index: 5; background: var(--panel2); }
+  .detail { position: absolute; top: 12px; right: 12px; bottom: 12px; width: min(380px, calc(100% - 24px)); padding: 16px; display: flex; flex-direction: column; gap: 10px; overflow: auto; box-shadow: -12px 0 40px rgba(0,0,0,.55); z-index: 5; background: var(--panel2); }
   .price { font-size: 26px; color: var(--gold2); }
   .fc { font-size: 13px; padding: 6px 10px; border-radius: 6px; background: #1a130c; border: 1px solid var(--line); }
   .fc-up { color: var(--up); } .fc-down { color: var(--down); } .fc-flat { color: var(--currency); }
+  .find { width: 280px; max-width: 100%; }
+  /* Narrow window: the trend and volume columns go first, so price and change stay readable. */
+  @media (max-width: 760px) { aside { width: 140px; } .main { padding: var(--space-3); } th:nth-child(5), td:nth-child(5), th:nth-child(6), td:nth-child(6) { display: none; } td:first-child, td .small { white-space: normal; } }
   p { margin: 0; }
 </style>

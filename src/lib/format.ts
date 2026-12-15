@@ -1,17 +1,41 @@
 import type { Category, EconItem, Item, Mod, Rates } from './types';
 
-/** Price in Divine Orbs -> readable "1.25 div" / "37 ex" / "0.42 ex". */
-export function price(div: number | null | undefined, rates: Rates, mode = 'adaptive'): string {
-  if (div == null || !isFinite(div)) return '—';
-  const ex = div * rates.exalted;
-  if (mode === 'exalted' || (mode === 'adaptive' && div < 1)) return `${num(ex)} ex`;
-  return `${num(div)} div`;
+/** Currencies a price can be shown in. The id is the poe.ninja Currency id (adaptive: ex under 1 div, div above). */
+export const UNITS = [
+  { id: 'adaptive', label: 'Adaptive (ex / div)', short: '' },
+  { id: 'divine', label: 'Divine Orb', short: 'div' },
+  { id: 'exalted', label: 'Exalted Orb', short: 'ex' },
+  { id: 'chaos', label: 'Chaos Orb', short: 'chaos' },
+  { id: 'annul', label: 'Orb of Annulment', short: 'annul' },
+  { id: 'chance', label: 'Orb of Chance', short: 'chance' },
+  { id: 'alch', label: 'Orb of Alchemy', short: 'alch' },
+];
+
+/** The currency a price in `mode` is shown in (adaptive resolves to ex or div). */
+export const unitOf = (div: number, mode: string) => (mode === 'adaptive' || !UNITS.some((u) => u.id === mode) ? (div < 1 ? 'exalted' : 'divine') : mode);
+
+/** How many of a currency one Divine Orb buys; null when its price is unknown. */
+function perDiv(unit: string, rates: Rates, currency?: EconItem[]): number | null {
+  if (unit === 'divine') return 1;
+  if (unit === 'exalted') return rates.exalted;
+  if (unit === 'chaos') return rates.chaos;
+  const v = currency?.find((c) => c.id === unit)?.value;
+  return v ? 1 / v : null;
 }
 
-/** The other unit, for a small secondary line. */
-export function alt(div: number | null | undefined, rates: Rates): string {
+/** Price in Divine Orbs -> readable "1.25 div" / "37 ex" / "4 chance", in the chosen currency (`currency` = poe.ninja Currency items). */
+export function price(div: number | null | undefined, rates: Rates, mode = 'adaptive', currency?: EconItem[]): string {
+  if (div == null || !isFinite(div)) return '—';
+  const unit = unitOf(div, mode), per = perDiv(unit, rates, currency);
+  if (per == null) return price(div, rates);
+  return `${num(div * per, unit === 'divine' ? 3 : 2)} ${UNITS.find((u) => u.id === unit)!.short}`;
+}
+
+/** The same price in div, ex and chaos, minus the one the main price is already in. */
+export function alt(div: number | null | undefined, rates: Rates, mode = 'adaptive'): string {
   if (div == null || !isFinite(div)) return '';
-  return div >= 1 ? `${num(div * rates.exalted)} ex` : `${num(div, 3)} div`;
+  const shown = unitOf(div, mode);
+  return ['divine', 'exalted', 'chaos'].filter((u) => u !== shown).map((u) => price(div, rates, u)).join(' · ');
 }
 
 export function num(n: number, small = 2): string {
