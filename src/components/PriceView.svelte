@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { untrack } from 'svelte';
+  import { tick, untrack } from 'svelte';
   import { api } from '../lib/api';
   import { forecast, type Forecast } from '../lib/forecast';
   import { ago, alt, compare, median, modKey, modsVs, num, pct, price, roll, slotName, slotOf, toDiv, unitOf } from '../lib/format';
@@ -33,9 +33,12 @@
     const open = pinned != null;
     untrack(() => onpin?.(open));
   });
+  let sideEl = $state<HTMLElement>();
   const pin = (i: number) => {
     pinned = pinned === i ? null : i;
     peek = null;
+    // Narrow: the panel sits under the listings, so bring it into view.
+    if (pinned != null) tick().then(() => sideEl?.scrollIntoView({ block: 'nearest', behavior: 'smooth' }));
   };
   let loadingMore = $state(false);
   /** The next 10 listings of the same search (one fetch request, only on click: the trade site rate-limits). */
@@ -156,6 +159,7 @@
   const kindLabel: Record<string, string> = { implicit: 'Implicit', rune: 'Augment', enchant: 'Enchant', crafted: 'Crafted', fractured: 'Fractured', desecrated: 'Desecrated' };
 </script>
 
+<div class="pv-host">
 <div class="pv-wrap" class:pinned={pinned != null && trade?.listings[pinned]}>
 <div class="pv fade-in" class:compact bind:this={root}>
   <div class="head">
@@ -187,7 +191,7 @@
     <div class="price-box panel">
       <div class="row">
         <div class="grow">
-          <div class="row label-row"><div class="label muted grow">poe.ninja price{#if it.stack && it.stack > 1} · each{/if}</div>{#if !compact}<CurrencySelect small />{/if}</div>
+          <div class="row wrap label-row"><div class="label muted grow">poe.ninja price{#if it.stack && it.stack > 1} · each{/if}</div>{#if !compact}<CurrencySelect small />{/if}</div>
           <div class="price display">{show(hit.item.value)}</div>
           <div class="faint">{alt(hit.item.value, rates, mode)}{#if it.stack && it.stack > 1} · stack of {it.stack} = <b class="gold">{show(hit.item.value * it.stack)}</b>{/if}</div>
           {#if hit.category === 'Currency'}<CurrencyPairs item={hit.item} />{/if}
@@ -340,11 +344,12 @@
   {/if}
 </div>
 {#if pinned != null && trade?.listings[pinned]}
-  <aside class="side panel fade-in" aria-label="Listing compared with your item">
+  <aside class="side panel fade-in" aria-label="Listing compared with your item" bind:this={sideEl}>
     <button class="ghost sm close" aria-label="Close the compare panel" onclick={() => (pinned = null)}>✕</button>
     {@render vsList(trade.listings[pinned])}
   </aside>
 {/if}
+</div>
 </div>
 
 {#snippet vsList(l: Listing)}
@@ -397,6 +402,7 @@
   .panel { padding: 12px; }
   .pad { padding: 10px 12px; }
   .label { font-size: 12px; }
+  .label-row .label { flex: 1 0 auto; } /* the picker wraps under it rather than covering it */
   .price { font-size: 26px; color: var(--gold2); line-height: 1.2; }
   .gold { color: var(--gold2); }
   .stats { display: flex; gap: 16px; margin-top: 10px; font-size: 13px; flex-wrap: wrap; }
@@ -421,9 +427,15 @@
   .trade > .row > .grow { flex: 1 1 200px; }
   .listings { margin-top: 8px; display: flex; flex-direction: column; }
   .lrow { display: flex; gap: 8px; align-items: center; padding: 5px 2px; border-top: 1px solid #241a10; font-size: 13px; border-radius: 4px; }
-  button.lrow { height: auto; width: 100%; background: none; border: 0; border-top: 1px solid #241a10; border-radius: 0; text-align: left; font: inherit; font-size: 13px; color: inherit; cursor: default; }
+  button.lrow { flex-wrap: wrap; row-gap: 2px; height: auto; width: 100%; background: none; border: 0; border-top: 1px solid #241a10; border-radius: 0; text-align: left; font: inherit; font-size: 13px; color: inherit; cursor: default; }
   button.lrow:disabled { opacity: 1; }
   .lrow.peeked { background: var(--hover); }
+  /* Side by side when there is room for both; under the listings when the price check is narrow. */
+  .pv-host { container-type: inline-size; }
+  @container (max-width: 720px) {
+    .pv-wrap.pinned { grid-template-columns: minmax(0, 1fr); }
+    .side { position: static; max-height: none; }
+  }
   .pv-wrap { display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px; align-items: start; }
   .pv-wrap.pinned { grid-template-columns: minmax(0, 1fr) min(360px, 45%); }
   .side { position: sticky; top: 0; max-height: calc(100vh - 70px); overflow: auto; display: flex; flex-direction: column; gap: 4px; font-size: 13px; color: #b9b2ff; }
