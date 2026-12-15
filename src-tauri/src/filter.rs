@@ -586,11 +586,13 @@ mod tests {
             f.find("pile of 0+").unwrap(),
         );
         assert!(g5 < g2 && g2 < g0 && g0 < any);
-        assert!(
-            f[g5..g2].contains("Decent")
-                && f[g2..g0].contains("Worth a look")
-                && !f[g0..any].contains("StackSize")
-        );
+        assert!(f.contains(
+            "Decent (>= 10 ex): gold pile of 5000+\n\tBaseType == \"Gold\"\n\tStackSize >= 5000\n"
+        ));
+        assert!(f.contains("Worth a look (>= 3 ex): gold pile of 2000+\n"));
+        assert!(f.contains(
+            "Everything else (>= 0 ex): gold pile of 0+\n\tBaseType == \"Gold\"\n\tSetFontSize"
+        ));
         // Chance bases: a reliable 2 div unique marks its white base; 2 listings or under 1 div does not.
         let c = f.find("Rarity Normal\n\tCorrupted False\n\tMirrored False\n\tBaseType == \"Heavy Belt\"\n").unwrap();
         assert!(
