@@ -4,6 +4,10 @@ All notable changes to ExileKit. Format: [Keep a Changelog](https://keepachangel
 
 ## [Unreleased]
 
+### Changed
+- The price check copies the item with Ctrl+C, so the game no longer pins the item's tooltip open. Settings →
+  "Advanced copy" brings back Ctrl+Alt+C, with roll ranges and mod tiers, for those who want them.
+
 ## [0.2.5] - 2026-12-14
 
 ### Fixed
