@@ -414,7 +414,9 @@
   .filters h3 { margin: 0; }
   .sm-select { height: 28px; font-size: 12px; }
   .flt { display: flex; flex-direction: column; gap: 2px; margin: 10px 0; }
-  .f { display: flex; align-items: center; gap: 8px; padding: 4px 6px; border-radius: 6px; font-size: 13px; cursor: pointer; }
+  .f { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 8px; padding: 4px 6px; border-radius: 6px; font-size: 13px; cursor: pointer; }
+  /* The mod text keeps at least ~140px: below that the roll bar and min/max boxes wrap under it. */
+  .f > .grow { flex: 1 1 140px; min-width: 0; }
   .f:hover { background: var(--hover); }
   .f.off { opacity: 0.55; }
   /* Each box grows with its number (never cut off) between 5 and 12 characters; hover shows the full value. */
