@@ -434,14 +434,14 @@
   .lrow.peeked { background: var(--hover); }
   /* Side by side when there is room for both; under the listings when the price check is narrow. */
   .pv-host { container-type: inline-size; }
-  @container (max-width: 720px) {
-    .pv-wrap.pinned { grid-template-columns: minmax(0, 1fr); }
-    .side { position: static; max-height: none; }
-  }
   .pv-wrap { display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px; align-items: start; }
   .pv-wrap.pinned { grid-template-columns: minmax(0, 1fr) min(360px, 45%); }
   .side { position: sticky; top: 0; max-height: calc(100vh - 70px); overflow: auto; display: flex; flex-direction: column; gap: 4px; font-size: 13px; color: #b9b2ff; }
   .side .close { position: absolute; top: 6px; right: 6px; }
+  @container (max-width: 720px) {
+    .pv-wrap.pinned { grid-template-columns: minmax(0, 1fr); }
+    .side { position: static; max-height: none; }
+  }
   .side > :global(.row:first-of-type) { padding-right: 28px; }
   .listings.scroll { max-height: 360px; overflow-y: auto; }
   .more { margin-top: 6px; align-self: center; }
