@@ -21,6 +21,8 @@ All notable changes to ExileKit. Format: [Keep a Changelog](https://keepachangel
 ### Fixed
 - A title next to controls (like a category name beside "Price tiers on") no longer gets squeezed into them, and a loot
   filter tier's map icon pickers wrap inside the card instead of running past its edge.
+- The Economy table fits narrow windows (like a portrait screen): item names wrap and the trend column hides below
+  640 px, so nothing is cut off at the right.
 
 ## [0.2.5] - 2026-12-14
 
