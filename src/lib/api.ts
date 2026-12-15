@@ -1,4 +1,4 @@
-import type { ActionInfo, FilterEntry, FilterInfo, EconView, PriceResult, SearchSpec, Series, Settings, TradeResult, UpdateInfo } from './types';
+import type { ActionInfo, FilterEntry, FilterInfo, EconView, Listing, PriceResult, SearchSpec, Series, Settings, TradeResult, UpdateInfo } from './types';
 import { mock } from './mock';
 
 /** True inside the Tauri app; false in a plain browser (UI preview uses mock data). */
@@ -40,6 +40,7 @@ export const api = {
   series: (key: string) => call<Series | null>('series', { key }),
   priceText: (text: string) => call<PriceResult>('price_text', { text }),
   tradeSearch: (spec: SearchSpec) => call<TradeResult>('trade_search', { spec }),
+  tradeMore: (queryId: string, hashes: string[]) => call<Listing[]>('trade_more', { queryId, hashes }),
   recent: () => call<PriceResult[]>('recent_checks'),
   openUrl: (url: string) => (inApp ? call<void>('open_url', { url }) : Promise.resolve(void window.open(url, '_blank'))),
   hidePopup: () => call<void>('hide_popup'),

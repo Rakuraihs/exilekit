@@ -66,9 +66,13 @@ pub struct ListingMod {
     /// implicit | rune | enchant | explicit | fractured | desecrated | crafted
     pub kind: String,
     pub text: String,
+    /// Affix tier as the trade site gives it ("P10" = prefix tier 10, "S3" = suffix tier 3).
+    #[serde(default)]
+    pub tier: Option<String>,
 }
 
-/// The mod lists of a fetched trade item, in tooltip order.
+/// The mod lists of a fetched trade item, in tooltip order. PoE2 sends each mod as an object
+/// (`description`, `mods[].tier`); a plain string (the PoE1 shape) is read too.
 fn listing_mods(item: &Value) -> Vec<ListingMod> {
     [
         ("enchantMods", "enchant"),
@@ -81,15 +85,14 @@ fn listing_mods(item: &Value) -> Vec<ListingMod> {
     ]
     .iter()
     .flat_map(|(key, kind)| {
-        item[key]
-            .as_array()
-            .into_iter()
-            .flatten()
-            .filter_map(Value::as_str)
-            .map(|l| ListingMod {
+        item[key].as_array().into_iter().flatten().filter_map(|m| {
+            let text = m.as_str().or_else(|| m["description"].as_str())?;
+            Some(ListingMod {
                 kind: kind.to_string(),
-                text: clean_mod(l).0,
+                text: clean_mod(text).0,
+                tier: m["mods"][0]["tier"].as_str().map(str::to_string),
             })
+        })
     })
     .collect()
 }
@@ -99,6 +102,11 @@ pub struct TradeResult {
     pub total: u64,
     pub listings: Vec<Listing>,
     pub url: String,
+    /// The search id and the result hashes not fetched yet, for "Show 10 more".
+    #[serde(default)]
+    pub query_id: String,
+    #[serde(default)]
+    pub rest: Vec<String>,
 }
 
 struct StatEntry {
@@ -481,27 +489,44 @@ impl Trade {
         let id = body["id"].as_str().unwrap_or_default().to_string();
         let total = body["total"].as_u64().unwrap_or(0);
         let url = format!("{SITE}/{league}/{id}");
-        let hashes: Vec<&str> = body["result"]
+        let mut hashes: Vec<String> = body["result"]
             .as_array()
             .into_iter()
             .flatten()
-            .filter_map(|v| v.as_str())
-            .take(10)
+            .filter_map(|v| v.as_str().map(str::to_string))
             .collect();
+        let rest = hashes.split_off(hashes.len().min(10));
+        let listings = self.fetch(&id, &hashes).await?;
+        Ok(TradeResult {
+            total,
+            listings,
+            url,
+            query_id: id,
+            rest,
+        })
+    }
+
+    /// Fetch up to 10 listings of a search by their result hashes (the trade site's own limit per request).
+    pub async fn fetch(&self, query_id: &str, hashes: &[String]) -> Result<Vec<Listing>, String> {
+        let ok = |s: &str| {
+            !s.is_empty()
+                && s.len() <= 128
+                && s.chars()
+                    .all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_')
+        };
         if hashes.is_empty() {
-            return Ok(TradeResult {
-                total,
-                listings: vec![],
-                url,
-            });
+            return Ok(vec![]);
+        }
+        if hashes.len() > 10 || !ok(query_id) || !hashes.iter().all(|h| ok(h)) {
+            return Err("Bad trade listing request".into());
         }
         let fetched = self
             .send(
                 self.client
-                    .get(format!("{API}/fetch/{}?query={id}", hashes.join(","))),
+                    .get(format!("{API}/fetch/{}?query={query_id}", hashes.join(","))),
             )
             .await?;
-        let listings = fetched["result"]
+        Ok(fetched["result"]
             .as_array()
             .into_iter()
             .flatten()
@@ -515,12 +540,7 @@ impl Trade {
                     mods: listing_mods(&r["item"]),
                 })
             })
-            .collect();
-        Ok(TradeResult {
-            total,
-            listings,
-            url,
-        })
+            .collect())
     }
 }
 
@@ -619,17 +639,19 @@ mod tests {
         assert_eq!(q["query"]["stats"][0]["filters"][0]["value"]["max"], 12.0);
         assert_eq!(q["sort"]["price"], "desc");
         // A fetched item's mods come back cleaned, in tooltip order, tagged by kind.
+        // PoE2 objects (as fetched 2026-12-15) and PoE1 strings both read.
         let m = listing_mods(&json!({
-            "explicitMods": ["+27% to [Lightning|Lightning] [Resistances|Resistance]"],
+            "explicitMods": [{"description": "+27% to [Lightning|Lightning] [Resistances|Resistance]", "domain": "explicit",
+                "mods": [{"name": "of the Squall", "tier": "S3", "magnitudes": [{"min": "26", "max": "30"}]}]}],
             "implicitMods": ["+18% to [Fire|Fire] Resistance"],
         }));
         assert_eq!(
             m.iter()
-                .map(|x| (x.kind.as_str(), x.text.as_str()))
+                .map(|x| (x.kind.as_str(), x.text.as_str(), x.tier.as_deref()))
                 .collect::<Vec<_>>(),
             [
-                ("implicit", "+18% to Fire Resistance"),
-                ("explicit", "+27% to Lightning Resistance")
+                ("implicit", "+18% to Fire Resistance", None),
+                ("explicit", "+27% to Lightning Resistance", Some("S3"))
             ]
         );
         assert!(q["query"].get("type").is_none());

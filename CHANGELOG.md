@@ -5,6 +5,8 @@ All notable changes to ExileKit. Format: [Keep a Changelog](https://keepachangel
 ## [Unreleased]
 
 ### Added
+- Click a trade listing to keep it open in a side panel next to the price check (the popup widens for it); hover still
+  shows a quick look. "Show 10 more" loads further listings, and the list scrolls instead of growing.
 - Price check trade listings: hover (or focus) a listing to see its mods next to the item you checked, each with
   ▲/▼ against your roll, plus the mods only one of them has.
 - Price check trade search: a max box next to every min, a "Most expensive first" order, and the currency picker in
@@ -20,6 +22,11 @@ All notable changes to ExileKit. Format: [Keep a Changelog](https://keepachangel
   titles no longer get squeezed by the text beside them.
 - The price check copies the item with Ctrl+C, so the game no longer pins the item's tooltip open. Settings →
   "Advanced copy" brings back Ctrl+Alt+C, with roll ranges and mod tiers, for those who want them.
+
+### Fixed
+- Hovering a trade listing showed nothing: the trade site sends PoE2 mods in a different shape, which is read now.
+- Number boxes in the trade search grow to fit their number instead of cutting it off.
+
 
 ## [0.2.5] - 2026-12-14
 

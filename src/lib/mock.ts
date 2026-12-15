@@ -174,7 +174,12 @@ export async function mock(cmd: string, args?: Record<string, unknown>): Promise
         mods: [rare.item.mods[0], { text: '+82 to maximum Life', kind: 'explicit', values: [82], tier: 1, affix: 'prefix' }, rare.item.mods[2]] } };
       return q.includes('mace') ? rare : q.includes('waystone') ? waystone : sigil;
     }
-    case 'trade_search': return rare.trade;
+    case 'trade_search': {
+      // Preview: 10 listings now, 14 more behind "Show 10 more".
+      const t = rare.trade!, extra = (i: number) => ({ ...t.listings[0], amount: 1 + i * 0.5, account: `Seller#${100 + i}`, mods: t.listings[0].mods?.map((m, k) => (k === 1 ? { ...m, text: `+${60 + i} to maximum Life`, tier: 'P2' } : m)) });
+      return { ...t, total: 24, query_id: 'mock', rest: Array.from({ length: 14 }, (_, i) => `h${i}`), listings: [...t.listings, ...Array.from({ length: 8 }, (_, i) => extra(i))] };
+    }
+    case 'trade_more': return (args?.hashes as string[]).map((_, i) => ({ ...rare.trade!.listings[0], amount: 6 + i, account: `More#${i}` }));
     case 'hotkeys_state': return false;
     case 'autostart': return false;
     case 'set_autostart': return;

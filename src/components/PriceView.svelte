@@ -4,12 +4,13 @@
   import { forecast, type Forecast } from '../lib/forecast';
   import { ago, alt, compare, median, modKey, modsVs, num, pct, price, roll, slotName, slotOf, toDiv, unitOf } from '../lib/format';
   import { app, category, saveSettings, toggleWatch, uid, unit } from '../lib/store.svelte';
-  import type { PriceResult, SearchSpec, TradeResult } from '../lib/types';
+  import type { Listing, PriceResult, SearchSpec, TradeResult } from '../lib/types';
   import CurrencyPairs from './CurrencyPairs.svelte';
   import CurrencySelect from './CurrencySelect.svelte';
   import Spark from './Spark.svelte';
 
-  let { result, compact = false }: { result: PriceResult; compact?: boolean } = $props();
+  /** `onpin`: the compare side panel opened or closed (the price window widens for it). */
+  let { result, compact = false, onpin }: { result: PriceResult; compact?: boolean; onpin?: (open: boolean) => void } = $props();
 
   let spec = $state<SearchSpec | null>(null);
   let trade = $state<TradeResult | null>(null);
@@ -26,6 +27,31 @@
   /** The hovered listing and where its compare panel goes: over the half of the window away from the pointer. */
   let peek = $state<{ i: number; style: string } | null>(null);
   let root = $state<HTMLElement>();
+  /** A clicked listing stays open in the side panel, to compare at leisure; hover only peeks. */
+  let pinned = $state<number | null>(null);
+  $effect(() => {
+    const open = pinned != null;
+    untrack(() => onpin?.(open));
+  });
+  const pin = (i: number) => {
+    pinned = pinned === i ? null : i;
+    peek = null;
+  };
+  let loadingMore = $state(false);
+  /** The next 10 listings of the same search (one fetch request, only on click: the trade site rate-limits). */
+  async function more() {
+    if (!trade?.query_id || !trade.rest?.length) return;
+    loadingMore = true;
+    tradeError = null;
+    try {
+      const next = await api.tradeMore(trade.query_id, trade.rest.slice(0, 10));
+      trade = { ...trade, listings: [...trade.listings, ...next], rest: trade.rest.slice(10) };
+    } catch (e) {
+      tradeError = String(e);
+    } finally {
+      loadingMore = false;
+    }
+  }
   function peekAt(i: number, e: Event) {
     const r = (e.currentTarget as HTMLElement).getBoundingClientRect(), box = root!.getBoundingClientRect();
     const below = r.top + r.height / 2 < innerHeight / 2;
@@ -81,6 +107,7 @@
     alertAdded = false;
     fc = null;
     peek = null;
+    pinned = null;
     tradeDesc = false;
     const h = result.ninja[0];
     if (h) {
@@ -99,6 +126,7 @@
     searching = true;
     tradeError = null;
     peek = null;
+    pinned = null;
     try {
       const desc = !!spec.sort_desc;
       trade = await api.tradeSearch($state.snapshot(spec));
@@ -128,6 +156,7 @@
   const kindLabel: Record<string, string> = { implicit: 'Implicit', rune: 'Augment', enchant: 'Enchant', crafted: 'Crafted', fractured: 'Fractured', desecrated: 'Desecrated' };
 </script>
 
+<div class="pv-wrap" class:pinned={pinned != null && trade?.listings[pinned]}>
 <div class="pv fade-in" class:compact bind:this={root}>
   <div class="head">
     <div class="grow">
@@ -213,13 +242,13 @@
       </div>
       <div class="flt">
         {#if spec.pdps_min != null}
-          <label class="f"><input type="checkbox" bind:checked={spec.use_pdps} /> <span class="grow">Physical DPS</span> <span class="muted">min</span><input type="number" bind:value={spec.pdps_min} /></label>
+          <label class="f"><input type="checkbox" bind:checked={spec.use_pdps} /> <span class="grow">Physical DPS</span> <span class="muted">min</span><input type="number" bind:value={spec.pdps_min} title={spec.pdps_min == null ? '' : String(spec.pdps_min)} /></label>
         {/if}
         {#if spec.edps_min != null}
-          <label class="f"><input type="checkbox" bind:checked={spec.use_edps} /> <span class="grow">Elemental DPS</span> <span class="muted">min</span><input type="number" bind:value={spec.edps_min} /></label>
+          <label class="f"><input type="checkbox" bind:checked={spec.use_edps} /> <span class="grow">Elemental DPS</span> <span class="muted">min</span><input type="number" bind:value={spec.edps_min} title={spec.edps_min == null ? '' : String(spec.edps_min)} /></label>
         {/if}
         {#if spec.ilvl_min != null}
-          <label class="f"><input type="checkbox" bind:checked={spec.use_ilvl} /> <span class="grow">Item level</span> <span class="muted">min</span><input type="number" bind:value={spec.ilvl_min} /></label>
+          <label class="f"><input type="checkbox" bind:checked={spec.use_ilvl} /> <span class="grow">Item level</span> <span class="muted">min</span><input type="number" bind:value={spec.ilvl_min} title={spec.ilvl_min == null ? '' : String(spec.ilvl_min)} /></label>
         {/if}
         {#if spec.base && spec.category}
           <label class="f"><input type="checkbox" bind:checked={spec.use_base} /> <span class="grow">Only base <b>{spec.base}</b></span></label>
@@ -229,7 +258,7 @@
             <input type="checkbox" bind:checked={s.enabled} />
             <span class="grow">{#if kindLabel[s.kind]}<span class="kind">{kindLabel[s.kind]}</span>{/if}{s.text}</span>
             {@render rollBar(rollOf.get(s.text))}
-            {#if s.min != null}<span class="muted mm">min</span><input type="number" step="any" bind:value={s.min} aria-label="Minimum" /><span class="muted">{compact ? '–' : 'max'}</span><input type="number" step="any" placeholder={compact ? 'max' : '—'} bind:value={s.max} aria-label="Maximum" />{/if}
+            {#if s.min != null}<span class="muted mm">min</span><input type="number" step="any" bind:value={s.min} title={s.min == null ? '' : String(s.min)} aria-label="Minimum" /><span class="muted">{compact ? '–' : 'max'}</span><input type="number" step="any" placeholder={compact ? 'max' : '—'} bind:value={s.max} title={s.max == null ? '' : String(s.max)} aria-label="Maximum" />{/if}
           </label>
         {/each}
         {#each spec.unmatched as u (u)}<div class="f off faint" title="No trade filter matches this line">{u}</div>{/each}
@@ -257,13 +286,13 @@
         <button class="sm" onclick={() => api.openUrl(trade!.url)}>Open on trade ↗</button>
         <button class="sm" onclick={saveSearch} disabled={saved}>{saved ? 'Saved' : 'Save search'}</button>
       </div>
-      <div class="listings">
+      <div class="listings" class:scroll={trade.listings.length > 10}>
         {#each trade.listings as l, i (i)}
           {@const d = listingDiv[i]}
           <!-- Hover or focus a listing: its mods against this item, in a panel that stays clear of the pointer. -->
-          <button type="button" class="lrow" class:peeked={peek?.i === i} disabled={!l.mods?.length} aria-expanded={peek?.i === i}
-            onmouseenter={(e) => l.mods?.length && peekAt(i, e)} onmouseleave={() => (peek = null)}
-            onfocus={(e) => peekAt(i, e)} onblur={() => (peek = null)} onclick={(e) => (peek?.i === i ? (peek = null) : peekAt(i, e))}>
+          <button type="button" class="lrow" class:peeked={peek?.i === i || pinned === i} disabled={!l.mods?.length} aria-pressed={pinned === i}
+            onmouseenter={(e) => l.mods?.length && pinned !== i && peekAt(i, e)} onmouseleave={() => (peek = null)}
+            onfocus={(e) => peekAt(i, e)} onblur={() => (peek = null)} onclick={() => pin(i)} title="Click to keep it open beside the price check">
             <b class="gold">{num(l.amount)} {l.currency}</b>
             {#if d != null && unitOf(d, mode) !== l.currency}<span class="faint" data-tip={alt(d, rates, mode)}>({show(d)})</span>{/if}
             <span class="grow"></span>
@@ -271,21 +300,10 @@
             <span class="muted">{ago(l.indexed)}</span>
           </button>
         {/each}
+        {#if trade.rest?.length}<button class="sm more" onclick={more} disabled={loadingMore}>{loadingMore ? 'Loading…' : `Show 10 more (${trade.rest.length} left)`}</button>{/if}
       </div>
       {#if peek && trade.listings[peek.i]?.mods?.length}
-        {@const l = trade.listings[peek.i]}
-        {@const vs = modsVs(l.mods!.map((m) => m.text), it)}
-        <div class="peek panel" style={peek.style} role="tooltip">
-          <div class="row"><b class="gold grow">{num(l.amount)} {l.currency}</b><span class="faint">{l.account ?? ''}</span></div>
-          <div class="faint">This listing's mods · ▲▼ against the item you checked</div>
-          {#each vs.rows as r, k (k)}
-            {@const kind = l.mods![k].kind}
-            <div class="drow"><span class="grow">{#if kindLabel[kind]}<span class="kind">{kindLabel[kind]}</span>{/if}{r.text}</span>
-              {#if r.theirs}<span class="faint">yours lacks</span>{:else if r.delta != null && Math.abs(r.delta) > 1e-9}<b class={r.delta > 0 ? 'up' : 'down'}>{r.delta > 0 ? '▲ +' : '▼ '}{fmt(r.delta)}</b>{:else if r.delta != null}<span class="muted">same</span>{/if}
-            </div>
-          {/each}
-          {#each vs.missing as m (m)}<div class="drow down"><span class="grow">✗ {m}</span><span class="faint">only yours</span></div>{/each}
-        </div>
+        <div class="peek panel" style={peek.style} role="tooltip">{@render vsList(trade.listings[peek.i])}</div>
       {/if}
     </div>
   {/if}
@@ -321,6 +339,26 @@
     </div>
   {/if}
 </div>
+{#if pinned != null && trade?.listings[pinned]}
+  <aside class="side panel fade-in" aria-label="Listing compared with your item">
+    <button class="ghost sm close" aria-label="Close the compare panel" onclick={() => (pinned = null)}>✕</button>
+    {@render vsList(trade.listings[pinned])}
+  </aside>
+{/if}
+</div>
+
+{#snippet vsList(l: Listing)}
+  {@const vs = modsVs((l.mods ?? []).map((m) => m.text), it)}
+  <div class="row"><b class="gold grow">{num(l.amount)} {l.currency}</b><span class="faint">{l.account ?? ''}</span></div>
+  <div class="faint">This listing's mods · ▲▼ against the item you checked</div>
+  {#each vs.rows as r, k (k)}
+    {@const kind = l.mods![k].kind}
+    <div class="drow"><span class="grow">{#if kindLabel[kind]}<span class="kind">{kindLabel[kind]}</span>{/if}{r.text}</span>
+      {#if r.theirs}<span class="faint">yours lacks</span>{:else if r.delta != null && Math.abs(r.delta) > 1e-9}<b class={r.delta > 0 ? 'up' : 'down'}>{r.delta > 0 ? '▲ +' : '▼ '}{fmt(r.delta)}</b>{:else if r.delta != null}<span class="muted">same</span>{/if}
+    </div>
+  {/each}
+  {#each vs.missing as m (m)}<div class="drow down"><span class="grow">✗ {m}</span><span class="faint">only yours</span></div>{/each}
+{/snippet}
 
 {#snippet rollBar(r: ReturnType<typeof roll> | undefined)}
   {#if r}
@@ -373,10 +411,11 @@
   .f { display: flex; align-items: center; gap: 8px; padding: 4px 6px; border-radius: 6px; font-size: 13px; cursor: pointer; }
   .f:hover { background: var(--hover); }
   .f.off { opacity: 0.55; }
-  .f input[type='number'] { width: 60px; height: 26px; }
-  /* The popup is narrow: no min/max words and slimmer boxes, so the mod text keeps its width. */
+  /* Each box grows with its number (never cut off) between 5 and 12 characters; hover shows the full value. */
+  .f input[type='number'] { field-sizing: content; width: auto; min-width: 5ch; max-width: 12ch; height: 26px; padding: 0 6px; flex: none; appearance: textfield; }
+  .f input[type='number']::-webkit-inner-spin-button, .f input[type='number']::-webkit-outer-spin-button { appearance: none; margin: 0; }
+  /* The popup is narrow: no min/max words, so the mod text keeps its width. */
   .compact .f .mm { display: none; }
-  .compact .f input[type='number'] { width: 50px; padding: 0 6px; }
   .compact .f { gap: 6px; }
   .kind { font-size: 10px; text-transform: uppercase; color: var(--muted); margin-right: 6px; letter-spacing: 0.05em; }
   .trade > .row > .grow { flex: 1 1 200px; }
@@ -385,6 +424,13 @@
   button.lrow { height: auto; width: 100%; background: none; border: 0; border-top: 1px solid #241a10; border-radius: 0; text-align: left; font: inherit; font-size: 13px; color: inherit; cursor: default; }
   button.lrow:disabled { opacity: 1; }
   .lrow.peeked { background: var(--hover); }
+  .pv-wrap { display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px; align-items: start; }
+  .pv-wrap.pinned { grid-template-columns: minmax(0, 1fr) min(360px, 45%); }
+  .side { position: sticky; top: 0; max-height: calc(100vh - 70px); overflow: auto; display: flex; flex-direction: column; gap: 4px; font-size: 13px; color: #b9b2ff; }
+  .side .close { position: absolute; top: 6px; right: 6px; }
+  .side > :global(.row:first-of-type) { padding-right: 28px; }
+  .listings.scroll { max-height: 360px; overflow-y: auto; }
+  .more { margin-top: 6px; align-self: center; }
   .peek { position: fixed; z-index: 50; overflow: auto; display: flex; flex-direction: column; gap: 4px; font-size: 13px; color: #b9b2ff; box-shadow: 0 12px 32px #000a; background: var(--bg); }
   .peek .drow b { min-width: 56px; }
   .mods { display: flex; flex-direction: column; gap: 4px; font-size: 13px; color: #b9b2ff; }
