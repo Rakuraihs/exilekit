@@ -1,4 +1,5 @@
 <script lang="ts">
+  import CurrencySelect from '../components/CurrencySelect.svelte';
   import HotkeyInput from '../components/HotkeyInput.svelte';
   import { api, autoScale } from '../lib/api';
   import { app, saveSettings } from '../lib/store.svelte';
@@ -109,9 +110,7 @@
         <div class="row"><input id="set-modmin" type="range" min="50" max="100" step="5" value={s.stat_min_pct} onchange={(e) => saveSettings({ stat_min_pct: +e.currentTarget.value })} /><b>{s.stat_min_pct}%</b><span class="muted small">of your item's roll</span></div>
       </div>
       <div class="field"><label for="set-prices">Prices shown in</label>
-        <select id="set-prices" value={s.currency_display} onchange={(e) => saveSettings({ currency_display: e.currentTarget.value })}>
-          <option value="adaptive">Adaptive (ex under 1 div, div above)</option><option value="exalted">Always Exalted</option><option value="divine">Always Divine</option>
-        </select>
+        <CurrencySelect id="set-prices" />
       </div>
       <div class="field"><label for="set-scale">Text size</label>
         <div class="stack">

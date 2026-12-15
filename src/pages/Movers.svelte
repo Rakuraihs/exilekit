@@ -1,7 +1,8 @@
 <script lang="ts">
   import Spark from '../components/Spark.svelte';
-  import { pct, price } from '../lib/format';
-  import { app, rates, toggleWatch } from '../lib/store.svelte';
+  import CurrencySelect from '../components/CurrencySelect.svelte';
+  import { pct } from '../lib/format';
+  import { app, money, moneyAlt, rates, toggleWatch } from '../lib/store.svelte';
 
   let span = $state<'24h' | '7d'>('24h');
   let minVol = $state(20);
@@ -24,12 +25,13 @@
 </script>
 
 <div class="page fade-in">
-  <div class="row">
+  <div class="row wrap">
     <h1 class="grow">Market Movers</h1>
     <div class="seg">
       <button class:on={span === '24h'} onclick={() => (span = '24h')}>24 h</button>
       <button class:on={span === '7d'} onclick={() => (span = '7d')}>7 d</button>
     </div>
+    <CurrencySelect />
     <select bind:value={group}><option value="all">All categories</option>{#each groups as g (g)}<option value={g}>{g}</option>{/each}</select>
     <label class="row muted">Min volume <input type="number" bind:value={minVol} style="width: 80px" /> ex</label>
   </div>
@@ -43,7 +45,7 @@
             {#if m.item.icon}<img class="icon-img" src={m.item.icon} alt="" data-tip={m.item.name} loading="lazy" />{/if}
             <div class="grow name"><div>{m.item.name}</div><div class="faint small">{m.cat}</div></div>
             <Spark values={m.item.spark} width={64} height={20} />
-            <span class="gold">{price(m.item.value, rates())}</span>
+            <span class="gold" data-tip={moneyAlt(m.item.value)}>{money(m.item.value)}</span>
             <b class={col.cls} style="width: 64px; text-align: right">{pct(m.v)}</b>
             <button class="ghost sm icon" aria-label="Watch" onclick={() => toggleWatch(m.key)}>{app.settings?.watch.includes(m.key) ? '★' : '☆'}</button>
           </div>
@@ -60,13 +62,15 @@
   .seg button:first-child { border-radius: 6px 0 0 6px; }
   .seg button:last-child { border-radius: 0 6px 6px 0; border-left: none; }
   .seg .on { background: linear-gradient(#a27b35, #7a5a22); color: #160f06; border-color: #8c6a2e; }
+  h1 { flex: 1 1 220px; }
   .note { margin: 0; font-size: 12px; }
   .cols { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; flex: 1; min-height: 0; }
   .box { overflow: auto; }
+  @media (max-width: 760px) { .cols { grid-template-columns: 1fr; grid-auto-rows: minmax(260px, 1fr); } }
   .box h2 { margin-bottom: 8px; }
   .line { display: flex; align-items: center; gap: 10px; padding: 4px 4px; border-bottom: 1px solid #241a10; font-size: 13px; }
   .name { overflow: hidden; } .name div { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .small { font-size: 11px; }
-  .gold { color: var(--gold2); width: 70px; text-align: right; }
+  .gold { color: var(--gold2); min-width: 70px; text-align: right; white-space: nowrap; flex: none; }
   p { margin: 0; }
 </style>

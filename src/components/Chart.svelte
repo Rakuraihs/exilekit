@@ -1,7 +1,6 @@
 <script lang="ts">
-  import { price } from '../lib/format';
-  import type { Rates } from '../lib/types';
-  let { times, values, rates, height = 180 }: { times: number[]; values: (number | null)[]; rates: Rates; height?: number } = $props();
+  import { money } from '../lib/store.svelte';
+  let { times, values, height = 180 }: { times: number[]; values: (number | null)[]; height?: number } = $props();
   let w = $state(500);
   let hover = $state<number | null>(null);
   const pad = 8;
@@ -40,9 +39,9 @@
     </svg>
     <div class="legend muted">
       {#if hover != null}
-        {new Date(data[hover][0] * 1000).toLocaleString([], { weekday: 'short', hour: '2-digit', minute: '2-digit' })} · <b class="val">{price(data[hover][1], rates)}</b>
+        {new Date(data[hover][0] * 1000).toLocaleString([], { weekday: 'short', hour: '2-digit', minute: '2-digit' })} · <b class="val">{money(data[hover][1])}</b>
       {:else}
-        Low {price(scale.lo, rates)} · High {price(scale.hi, rates)} · {Math.round((data[data.length - 1][0] - data[0][0]) / 3600)} h of history
+        Low {money(scale.lo)} · High {money(scale.hi)} · {Math.round((data[data.length - 1][0] - data[0][0]) / 3600)} h of history
       {/if}
     </div>
   {:else}

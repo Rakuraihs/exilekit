@@ -48,7 +48,8 @@
 <style>
   header { height: 44px; display: flex; align-items: center; gap: 12px; padding: 0 6px 0 14px; border-bottom: 1px solid var(--line); background: linear-gradient(#1a130c, #120d08); user-select: none; }
   .brand { display: flex; align-items: center; gap: 8px; width: 196px; font-size: 16px; color: var(--gold2); }
-  .mid { flex: 1; min-width: 0; display: flex; align-items: center; gap: 10px; height: 100%; white-space: nowrap; }
+  .mid { flex: 1; min-width: 0; display: flex; align-items: center; gap: 10px; height: 100%; white-space: nowrap; overflow: hidden; }
+  @media (max-width: 760px) { .brand { width: auto; } .brand .display { display: none; } }
   select { height: 28px; min-width: 120px; max-width: 260px; flex: 0 1 auto; text-overflow: ellipsis; }
   .win { display: flex; }
   .win button { height: 32px; width: 40px; border-radius: 6px; }
