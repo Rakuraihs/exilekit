@@ -106,6 +106,8 @@
   /** Give a category its own ladder, starting as a copy of General. */
   const customise = () => saveTiers([...tiers, ...tiers.filter((t) => t.cat === '').map((t) => ({ ...t, cat: section }))]);
   const useGeneral = () => saveTiers(tiers.filter((t) => t.cat !== section));
+  /** Every group a profile can price: each poe.ninja category plus gold (by pile size) and chance bases. */
+  const allGroups = $derived([...cats.map((c) => ({ type: c.type, label: c.label })), { type: 'Gold', label: 'Gold piles' }, { type: 'ChanceBases', label: 'Chance bases' }]);
   const toggleCat = (type: string) =>
     saveProfile({ skip: prof.skip.includes(type) ? prof.skip.filter((t) => t !== type) : [...prof.skip, type] });
   const toggleFile = (f: string) =>
@@ -270,7 +272,11 @@
         {/if}
         {#if !usesGeneral}<button onclick={add}>+ Add tier</button>{/if}
       </div>
-      {#if section === ''}<p class="muted">General applies to every category that has no tiers of its own. Change it, add tiers, or pick a category on the left to give it its own. Map icons: the tier sets the colour and size (colour = price), each category sets the shape (uniques ★, gems ▲, runes and soul cores ◆, Breach ⬢, Abyss ☾…). Gold piles take a General tier's look by size (5000+, 2000+), and white bases of a unique worth 1 div or more get a green chance-base label.</p>
+      {#if section === ''}<p class="muted">General applies to every category that has no tiers of its own. Change it, add tiers, or pick a category on the left to give it its own. Map icons: the tier sets the colour and size (colour = price), each category sets the shape (uniques ★, gems ▲, runes and soul cores ◆, Breach ⬢, Abyss ☾…). Gold piles take a General tier's look by size (5000+, 2000+, any with a tier from 0), and white bases of a unique worth 1 div or more get a green chance-base label.</p>
+        <div class="groups" role="group" aria-label="Groups this profile prices">
+          <span class="muted">Groups (untick one to leave it to your own filter):</span>
+          {#each allGroups as g (g.type)}<label class="check"><input type="checkbox" checked={!prof.skip.includes(g.type)} onchange={() => toggleCat(g.type)} /> {g.label}</label>{/each}
+        </div>
         {#if !hasBottom}<div class="row wrap"><p class="muted grow">Items cheaper than your lowest tier keep your filter's own look. A tier from 0 covers every item instead: all currencies, uniques, gems and gold, priced or not.</p><button onclick={addBottom}>+ Cover every item</button></div>{/if}
       {/if}
       {#if soundError}<p class="error">{soundError}</p>{/if}
@@ -363,6 +369,7 @@
 <style>
 
   .lead { max-width: 900px; }
+  .groups { display: flex; flex-wrap: wrap; gap: 4px 14px; align-items: center; }
   .nowrap { white-space: nowrap; gap: 6px; }
   .search { width: 100%; }
   .profiles button.on { background: #2a1f12; border-color: var(--gold); color: var(--gold2); }

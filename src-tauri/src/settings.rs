@@ -88,7 +88,13 @@ pub struct Settings {
     pub whisper_alerts: bool,
     /// Where the whisper overlay was last moved to; None = top centre of the main screen.
     pub whisper_pos: Option<(i32, i32)>,
+    /// Settings-format revision; `load` upgrades older files once. Missing in a file = 0.
+    #[serde(default)]
+    pub rev: u32,
 }
+
+/// 1: every filter profile covers every item (a General tier from 0).
+pub const REV: u32 = 1;
 
 /// A set of the user's filters that share one price-tier setup.
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
@@ -214,7 +220,22 @@ impl Default for Tier {
     }
 }
 
-/// The default ladder: four Divine ranges and three Exalted ranges, louder and brighter as the price climbs.
+/// The bottom tier: from 0, so every priced item reaches it, and it also catches every currency, unique and gem
+/// poe.ninja has no usable price for. Quiet: no sound, beam or map icon.
+pub fn bottom_tier() -> Tier {
+    Tier {
+        name: "Everything else".into(),
+        min: 0.0,
+        font: 34,
+        text: [200, 200, 200, 255],
+        border: [90, 90, 90, 255],
+        bg: [20, 20, 20, 220],
+        ..Default::default()
+    }
+}
+
+/// The default ladder: four Divine ranges and three Exalted ranges, louder and brighter as the price climbs, and the
+/// bottom tier under them.
 pub fn default_tiers() -> Vec<Tier> {
     type Rgb = [u8; 4];
     #[allow(clippy::type_complexity)]
@@ -374,6 +395,7 @@ pub fn default_tiers() -> Vec<Tier> {
                 ..Default::default()
             },
         )
+        .chain([bottom_tier()])
         .collect()
 }
 
@@ -403,6 +425,7 @@ impl Default for Settings {
             my_items: BTreeMap::new(),
             whisper_alerts: true,
             whisper_pos: None,
+            rev: REV,
         }
     }
 }
@@ -439,6 +462,14 @@ impl Settings {
                 .entry(id.to_string())
                 .or_insert_with(|| k.to_string());
         }
+        if s.rev < 1 {
+            for p in &mut s.filter_profiles {
+                if !p.tiers.iter().any(|t| t.cat.is_empty() && t.min <= 0.0) {
+                    p.tiers.push(bottom_tier());
+                }
+            }
+        }
+        s.rev = REV;
         s
     }
 
@@ -475,6 +506,18 @@ mod tests {
         assert_eq!(l.league, "Standard");
         assert_eq!(l.my_items["Rings"].len(), 1);
         assert_eq!(l.my_items["Rings"][0].name, "Old Ring");
+        // A file from before rev 1 gets the bottom tier once; a rev 1 file where the user removed it stays as it is.
+        let one = r#"{"filter_profiles":[{"name":"A","tiers":[{"name":"Big","min":5,"unit":"div"}]}]PLACEHOLDER}"#;
+        std::fs::write(&p, one.replace("PLACEHOLDER", "")).unwrap();
+        let l = Settings::load(&p);
+        assert_eq!(l.rev, REV);
+        let t = &l.filter_profiles[0].tiers;
+        assert_eq!(
+            (t.len(), t[1].min, t[1].name.as_str()),
+            (2, 0.0, "Everything else")
+        );
+        std::fs::write(&p, one.replace("PLACEHOLDER", r#","rev":1"#)).unwrap();
+        assert_eq!(Settings::load(&p).filter_profiles[0].tiers.len(), 1);
         std::fs::remove_dir_all(dir).unwrap();
     }
 }

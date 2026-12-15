@@ -269,7 +269,12 @@ pub fn build(
             }
         }
     }
-    let piles = &GOLD_PILES[usize::from(bottom.is_none())..];
+    let on = |group: &str| !skip.iter().any(|s| s == group);
+    let piles = if on("Gold") {
+        &GOLD_PILES[usize::from(bottom.is_none())..]
+    } else {
+        &[][..]
+    };
     for (&size, &i) in piles.iter().zip(&asc).collect::<Vec<_>>().into_iter().rev() {
         let at_least = if size > 0 {
             format!("\tStackSize >= {size}\n")
@@ -291,7 +296,7 @@ pub fn build(
         .filter_map(|i| i.base.as_ref())
         .filter(|b| !b.contains('"'))
         .collect();
-    if !chance.is_empty() {
+    if !chance.is_empty() && on("ChanceBases") {
         let green = Tier {
             font: 40,
             text: [125, 255, 89, 255],
@@ -610,10 +615,33 @@ mod tests {
         assert!(
             !f.contains("any other") && !f.contains("pile of 0+") && f.contains("pile of 2000+")
         );
+        // Gold and chance bases are groups like any category: ticked off, they write nothing.
+        let off = ["Gold".to_string(), "ChanceBases".to_string()];
+        let mut s = snap();
+        s.categories[2]
+            .items
+            .push(item("Belt Prize", 2.0, None, Some("Heavy Belt"), Some(30)));
+        let f = build(
+            &s,
+            "",
+            "Mine.filter",
+            &crate::settings::default_tiers(),
+            &off,
+            &crate::settings::default_shapes(),
+        );
+        assert!(
+            !f.contains("\"Gold\"")
+                && !f.contains("Rarity Normal")
+                && f.contains("any other unique")
+        );
     }
 
+    /// The default ladder without its bottom tier, so cheaper items fall through.
     fn tiers() -> Vec<Tier> {
         crate::settings::default_tiers()
+            .into_iter()
+            .filter(|t| t.min > 0.0)
+            .collect()
     }
 
     #[test]
