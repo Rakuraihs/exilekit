@@ -177,8 +177,10 @@ export async function mock(cmd: string, args?: Record<string, unknown>): Promise
     case 'trade_search': {
       // Preview: 10 listings now, 14 more behind "Show 10 more".
       const t = rare.trade!, extra = (i: number) => ({ ...t.listings[0], amount: 1 + i * 0.5, account: `Seller#${100 + i}`, mods: t.listings[0].mods?.map((m, k) => (k === 1 ? { ...m, text: `+${60 + i} to maximum Life`, tier: 'P2' } : m)) });
-      return { ...t, total: 24, query_id: 'mock', rest: Array.from({ length: 14 }, (_, i) => `h${i}`), listings: [...t.listings, ...Array.from({ length: 8 }, (_, i) => extra(i))] };
+      const all = [...t.listings, ...Array.from({ length: 8 }, (_, i) => extra(i))].map((l, i) => ({ ...l, id: `l${i}`, instant: i % 2 === 0, whisper: `@${l.account} Hi, I would like to buy your item listed for ${l.amount} ${l.currency}` }));
+      return { ...t, total: 24, query_id: 'mock', rest: Array.from({ length: 14 }, (_, i) => `h${i}`), listings: all };
     }
+    case 'copy_text': return;
     case 'trade_more': return (args?.hashes as string[]).map((_, i) => ({ ...rare.trade!.listings[0], amount: 6 + i, account: `More#${i}` }));
     case 'hotkeys_state': return false;
     case 'autostart': return false;

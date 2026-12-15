@@ -5,8 +5,11 @@ All notable changes to ExileKit. Format: [Keep a Changelog](https://keepachangel
 ## [Unreleased]
 
 ### Added
-- Click a trade listing to keep it open in a side panel next to the price check (the popup widens for it); hover still
-  shows a quick look. "Show 10 more" loads further listings, and the list scrolls instead of growing.
+- Click trade listings to pin them in a side panel next to the price check (the popup widens for it), several at once,
+  each with its own ✕; hover still shows a quick look. "Show 10 more" loads further listings, and the list scrolls
+  instead of growing.
+- Pinned listings: "Travel on trade site" for instant-buyout listings opens the search on pathofexile.com, where its own
+  Travel to hideout button takes you there; "Copy whisper" copies the seller message for in-person listings.
 - Price check trade listings: hover (or focus) a listing to see its mods next to the item you checked, each with
   ▲/▼ against your roll, plus the mods only one of them has.
 - Price check trade search: a max box next to every min, a "Most expensive first" order, and the currency picker in

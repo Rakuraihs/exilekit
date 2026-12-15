@@ -897,6 +897,14 @@ async fn trade_search(st: State<'_, AppState>, spec: SearchSpec) -> Result<Trade
     st.trade.search(&spec).await
 }
 
+/// Copies a seller whisper ("Copy whisper" on a pinned listing).
+#[tauri::command]
+fn copy_text(text: String) -> Result<(), String> {
+    arboard::Clipboard::new()
+        .and_then(|mut cb| cb.set_text(text))
+        .map_err(|e| format!("Could not copy: {e}"))
+}
+
 /// The next listings of a search ("Show 10 more"); the hashes come from `TradeResult.rest`.
 #[tauri::command]
 async fn trade_more(
@@ -1239,6 +1247,7 @@ fn main() {
             price_text,
             trade_search,
             trade_more,
+            copy_text,
             recent_checks,
             open_url,
             hide_popup,
