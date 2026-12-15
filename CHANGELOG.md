@@ -11,6 +11,17 @@ All notable changes to ExileKit. Format: [Keep a Changelog](https://keepachangel
 - Loot filter: General lists every group (each category, gold piles, chance bases) with a tick to turn it on or off.
 - Loot filter: gold piles are highlighted by size (5000+ and 2000+, plus every pile with a tier from 0).
 - Loot filter: white (normal) bases of a unique worth 1 Divine or more get a green chance-base label.
+- Choose the currency prices are shown in: Divine, Exalted, Chaos, Annulment, Chance or Alchemy (or adaptive ex / div).
+  The picker is on Price Checker, Economy, Market Movers and Settings, and one choice applies everywhere.
+- Every price also shows its cost in div, ex and chaos underneath (on hover in Market Movers and the Dashboard
+  watchlist).
+
+### Changed
+- Price Checker, Economy, Market Movers, Trade Links and the title bar fit narrow windows and large text sizes: the
+  price check stacks into one column, Economy hides the trend and volume columns, the Movers lists stack, and page
+  titles no longer get squeezed by the text beside them.
+- The price check copies the item with Ctrl+C, so the game no longer pins the item's tooltip open. Settings →
+  "Advanced copy" brings back Ctrl+Alt+C, with roll ranges and mod tiers, for those who want them.
 
 ## [0.2.5] - 2026-12-14
 

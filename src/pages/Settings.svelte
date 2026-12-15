@@ -1,4 +1,5 @@
 <script lang="ts">
+  import CurrencySelect from '../components/CurrencySelect.svelte';
   import HotkeyInput from '../components/HotkeyInput.svelte';
   import { api, autoScale } from '../lib/api';
   import { app, saveSettings } from '../lib/store.svelte';
@@ -109,9 +110,7 @@
         <div class="row"><input id="set-modmin" type="range" min="50" max="100" step="5" value={s.stat_min_pct} onchange={(e) => saveSettings({ stat_min_pct: +e.currentTarget.value })} /><b>{s.stat_min_pct}%</b><span class="muted small">of your item's roll</span></div>
       </div>
       <div class="field"><label for="set-prices">Prices shown in</label>
-        <select id="set-prices" value={s.currency_display} onchange={(e) => saveSettings({ currency_display: e.currentTarget.value })}>
-          <option value="adaptive">Adaptive (ex under 1 div, div above)</option><option value="exalted">Always Exalted</option><option value="divine">Always Divine</option>
-        </select>
+        <CurrencySelect id="set-prices" />
       </div>
       <div class="field"><label for="set-scale">Text size</label>
         <div class="stack">
@@ -133,6 +132,7 @@
       </div>
       <label class="check"><input type="checkbox" checked={s.hotkeys_only_in_game} onchange={(e) => saveSettings({ hotkeys_only_in_game: e.currentTarget.checked })} /> Hotkeys only while the game or ExileKit is focused</label>
       <label class="check"><input type="checkbox" checked={s.restore_clipboard} onchange={(e) => saveSettings({ restore_clipboard: e.currentTarget.checked })} /> Restore my clipboard after a price check</label>
+      <label class="check" title="Off: the price check copies with Ctrl+C. On: Ctrl+Alt+C, which adds roll ranges (the % bars) and mod tiers, but the game then pins the item's tooltip open until you close it"><input type="checkbox" checked={s.advanced_copy} onchange={(e) => saveSettings({ advanced_copy: e.currentTarget.checked })} /> Advanced copy: show roll ranges and mod tiers (the game pins the item's tooltip open)</label>
       <label class="check"><input type="checkbox" checked={autostart} onchange={toggleAutostart} /> Start ExileKit with Windows (in the tray, no window)</label>
       <label class="check"><input type="checkbox" checked={s.close_to_tray} onchange={(e) => saveSettings({ close_to_tray: e.currentTarget.checked })} /> Closing the window keeps ExileKit in the tray</label>
       <label class="check"><input type="checkbox" checked={s.whisper_alerts} onchange={(e) => saveSettings({ whisper_alerts: e.currentTarget.checked })} /> Trade whisper alerts: a small window and a sound when someone whispers to buy from you</label>

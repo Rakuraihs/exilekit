@@ -2,10 +2,11 @@
   import { untrack } from 'svelte';
   import { api } from '../lib/api';
   import { forecast, type Forecast } from '../lib/forecast';
-  import { ago, alt, compare, median, modKey, num, pct, price, roll, slotName, slotOf, toDiv } from '../lib/format';
-  import { app, category, saveSettings, toggleWatch, uid } from '../lib/store.svelte';
+  import { ago, alt, compare, median, modKey, num, pct, price, roll, slotName, slotOf, toDiv, unitOf } from '../lib/format';
+  import { app, category, saveSettings, toggleWatch, uid, unit } from '../lib/store.svelte';
   import type { PriceResult, SearchSpec, TradeResult } from '../lib/types';
   import CurrencyPairs from './CurrencyPairs.svelte';
+  import CurrencySelect from './CurrencySelect.svelte';
   import Spark from './Spark.svelte';
 
   let { result, compact = false }: { result: PriceResult; compact?: boolean } = $props();
@@ -24,7 +25,9 @@
   const it = $derived(result.item);
   const rates = $derived(result.rates.exalted ? result.rates : (app.econ?.snapshot.rates ?? { exalted: 1, chaos: 1 }));
   const hit = $derived(result.ninja[0] ?? null);
-  const mode = $derived(app.settings?.currency_display ?? 'adaptive');
+  const mode = $derived(unit());
+  const cur = $derived(category('Currency')?.items);
+  const show = (div: number | null | undefined) => price(div, rates, mode, cur);
   // Upgrade compare: your remembered item for this slot (rings: two, pick which one).
   const slot = $derived(slotOf(it));
   const mine = $derived(slot ? (app.settings?.my_items?.[slot] ?? []) : []);
@@ -139,9 +142,9 @@
     <div class="price-box panel">
       <div class="row">
         <div class="grow">
-          <div class="label muted">poe.ninja price{#if it.stack && it.stack > 1} · each{/if}</div>
-          <div class="price display">{price(hit.item.value, rates, mode)}</div>
-          <div class="faint">{alt(hit.item.value, rates)}{#if it.stack && it.stack > 1} · stack of {it.stack} = <b class="gold">{price(hit.item.value * it.stack, rates, mode)}</b>{/if}</div>
+          <div class="row label-row"><div class="label muted grow">poe.ninja price{#if it.stack && it.stack > 1} · each{/if}</div>{#if !compact}<CurrencySelect small />{/if}</div>
+          <div class="price display">{show(hit.item.value)}</div>
+          <div class="faint">{alt(hit.item.value, rates, mode)}{#if it.stack && it.stack > 1} · stack of {it.stack} = <b class="gold">{show(hit.item.value * it.stack)}</b>{/if}</div>
           {#if hit.category === 'Currency'}<CurrencyPairs item={hit.item} />{/if}
         </div>
         <Spark values={hit.item.spark} width={96} height={36} />
@@ -149,7 +152,7 @@
       <div class="stats">
         <div><span class="muted">24 h</span> <b class:up={(hit.change24 ?? 0) > 0} class:down={(hit.change24 ?? 0) < 0}>{pct(hit.change24)}</b></div>
         <div><span class="muted">7 d</span> <b class:up={(hit.item.change ?? 0) > 0} class:down={(hit.item.change ?? 0) < 0}>{pct(hit.item.change)}</b></div>
-        {#if hit.item.volume != null}<div><span class="muted">Volume</span> <b>{price(hit.item.volume, rates)}</b></div>{/if}
+        {#if hit.item.volume != null}<div><span class="muted">Volume</span> <b>{show(hit.item.volume)}</b></div>{/if}
         {#if hit.item.listings != null}<div><span class="muted">Listed</span> <b>{hit.item.listings}</b></div>{/if}
       </div>
       {#if fc}
@@ -159,7 +162,7 @@
         </div>
       {/if}
       {#if result.ninja.length > 1}
-        <div class="variants muted">Other variants: {#each result.ninja.slice(1, 4) as v (v.key)}<span class="chip">{v.item.variant ?? v.category} {price(v.item.value, rates, mode)}</span>{/each}</div>
+        <div class="variants muted">Other variants: {#each result.ninja.slice(1, 4) as v (v.key)}<span class="chip">{v.item.variant ?? v.category} {show(v.item.value)}</span>{/each}</div>
       {/if}
       <div class="row actions">
         <button class="sm" onclick={() => toggleWatch(hit.key)}>{watched ? '★ Watching' : '☆ Watch'}</button>
@@ -223,11 +226,13 @@
 
   {#if trade}
     <div class="panel trade">
-      <div class="row">
+      <div class="row wrap">
         <div class="grow">
           <div class="label muted">{#if hit}With these rolls · {/if}{trade.total} listed · cheapest {Math.min(5, listingDiv.length)}</div>
-          <div class="price display">{estimate != null ? `≈ ${price(estimate, rates, mode)}` : 'No listings'}</div>
+          <div class="price display">{estimate != null ? `≈ ${show(estimate)}` : 'No listings'}</div>
+          {#if estimate != null}<div class="faint">{alt(estimate, rates, mode)}</div>{/if}
         </div>
+        {#if !hit && !compact}<CurrencySelect small />{/if}
         <button class="sm" onclick={() => api.openUrl(trade!.url)}>Open on trade ↗</button>
         <button class="sm" onclick={saveSearch} disabled={saved}>{saved ? 'Saved' : 'Save search'}</button>
       </div>
@@ -236,7 +241,7 @@
           {@const d = listingDiv[i]}
           <div class="lrow">
             <b class="gold">{num(l.amount)} {l.currency}</b>
-            {#if d != null && l.currency !== 'exalted'}<span class="faint">({price(d, rates, 'exalted')})</span>{/if}
+            {#if d != null && unitOf(d, mode) !== l.currency}<span class="faint" data-tip={alt(d, rates, mode)}>({show(d)})</span>{/if}
             <span class="grow"></span>
             <span class="faint">{l.account ?? ''}</span>
             <span class="muted">{ago(l.indexed)}</span>
@@ -331,6 +336,7 @@
   .f.off { opacity: 0.55; }
   .f input[type='number'] { width: 72px; height: 26px; }
   .kind { font-size: 10px; text-transform: uppercase; color: var(--muted); margin-right: 6px; letter-spacing: 0.05em; }
+  .trade > .row > .grow { flex: 1 1 200px; }
   .listings { margin-top: 8px; display: flex; flex-direction: column; }
   .lrow { display: flex; gap: 8px; align-items: center; padding: 5px 2px; border-top: 1px solid #241a10; font-size: 13px; }
   .mods { display: flex; flex-direction: column; gap: 4px; font-size: 13px; color: #b9b2ff; }

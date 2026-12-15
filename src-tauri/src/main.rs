@@ -359,16 +359,17 @@ fn on_hotkey(app: &AppHandle, sc: &Shortcut) {
     }
 }
 
-/// Send the game's advanced-copy keystroke and read the item text, restoring the user's clipboard.
+/// Send the game's copy keystroke and read the item text, restoring the user's clipboard.
 async fn copy_hovered(app: &AppHandle) -> Option<String> {
-    let restore = settings(app).restore_clipboard;
+    let s = settings(app);
+    let (restore, advanced) = (s.restore_clipboard, s.advanced_copy);
     tauri::async_runtime::spawn_blocking(move || {
         let mut cb = arboard::Clipboard::new().ok()?;
         let previous = cb.get_text().ok();
         let _ = cb.clear();
-        // Let the user's own modifier keys settle so the game sees exactly Ctrl+Alt+C.
+        // Let the user's own modifier keys settle so the game sees exactly the copy keystroke.
         std::thread::sleep(Duration::from_millis(40));
-        input::send_copy();
+        input::send_copy(advanced);
         let mut found = None;
         for _ in 0..30 {
             std::thread::sleep(Duration::from_millis(20));

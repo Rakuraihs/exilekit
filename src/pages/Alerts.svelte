@@ -1,6 +1,6 @@
 <script lang="ts">
-  import { pct, price } from '../lib/format';
-  import { app, lookup, rates, saveSettings } from '../lib/store.svelte';
+  import { pct } from '../lib/format';
+  import { app, lookup, money, saveSettings } from '../lib/store.svelte';
   import type { Alert } from '../lib/types';
 
   const list = $derived(app.settings?.alerts ?? []);
@@ -30,7 +30,7 @@
                 <span class="muted">{a.rule === 'above' || a.rule === 'below' ? 'ex' : '%'}</span>
               </div>
             </td>
-            <td class="num gold">{hit ? price(hit.item.value, rates()) : '—'}</td>
+            <td class="num gold">{hit ? money(hit.item.value) : '—'}</td>
             <td class="num">{pct(app.econ?.change24[a.key])}</td>
             <td class="muted">{a.last_fired ? new Date(a.last_fired * 1000).toLocaleString() : 'never'}</td>
             <td><button class="ghost sm" onclick={() => remove(a)}>Delete</button></td>
