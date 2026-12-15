@@ -2,14 +2,15 @@
   import { untrack } from 'svelte';
   import { api } from '../lib/api';
   import { forecast, type Forecast } from '../lib/forecast';
-  import { ago, alt, compare, median, modKey, num, pct, price, roll, slotName, slotOf, toDiv, unitOf } from '../lib/format';
+  import { ago, alt, compare, median, modKey, modsVs, num, pct, price, roll, slotName, slotOf, toDiv, unitOf } from '../lib/format';
   import { app, category, saveSettings, toggleWatch, uid, unit } from '../lib/store.svelte';
-  import type { PriceResult, SearchSpec, TradeResult } from '../lib/types';
+  import type { Listing, PriceResult, SearchSpec, TradeResult } from '../lib/types';
   import CurrencyPairs from './CurrencyPairs.svelte';
   import CurrencySelect from './CurrencySelect.svelte';
   import Spark from './Spark.svelte';
 
-  let { result, compact = false }: { result: PriceResult; compact?: boolean } = $props();
+  /** `onpin`: the compare side panel opened or closed (the price window widens for it). */
+  let { result, compact = false, onpin }: { result: PriceResult; compact?: boolean; onpin?: (open: boolean) => void } = $props();
 
   let spec = $state<SearchSpec | null>(null);
   let trade = $state<TradeResult | null>(null);
@@ -21,6 +22,47 @@
   let alertRule = $state<'above' | 'below' | 'rise' | 'drop'>('below');
   let alertValue = $state(0);
   let alertAdded = $state(false);
+  /** Listings come most expensive first (as last searched); then there is no "cheapest" estimate. */
+  let tradeDesc = $state(false);
+  /** The hovered listing and where its compare panel goes: over the half of the window away from the pointer. */
+  let peek = $state<{ i: number; style: string } | null>(null);
+  let root = $state<HTMLElement>();
+  /** A clicked listing stays open in the side panel, to compare at leisure; hover only peeks. */
+  let pinned = $state<number | null>(null);
+  $effect(() => {
+    const open = pinned != null;
+    untrack(() => onpin?.(open));
+  });
+  let sideEl = $state<HTMLElement>();
+  const pin = (i: number) => {
+    pinned = pinned === i ? null : i;
+    peek = null;
+    // Narrow: the panel sits under the listings, so bring it into view. Checked after the popup has had time
+    // to widen for it (then it sits beside the listings and nothing should scroll).
+    if (pinned != null)
+      setTimeout(() => sideEl && getComputedStyle(sideEl).position !== 'sticky' && sideEl.scrollIntoView({ block: 'nearest', behavior: 'smooth' }), 300);
+  };
+  let loadingMore = $state(false);
+  /** The next 10 listings of the same search (one fetch request, only on click: the trade site rate-limits). */
+  async function more() {
+    if (!trade?.query_id || !trade.rest?.length) return;
+    loadingMore = true;
+    tradeError = null;
+    try {
+      const next = await api.tradeMore(trade.query_id, trade.rest.slice(0, 10));
+      trade = { ...trade, listings: [...trade.listings, ...next], rest: trade.rest.slice(10) };
+    } catch (e) {
+      tradeError = String(e);
+    } finally {
+      loadingMore = false;
+    }
+  }
+  function peekAt(i: number, e: Event) {
+    const r = (e.currentTarget as HTMLElement).getBoundingClientRect(), box = root!.getBoundingClientRect();
+    const below = r.top + r.height / 2 < innerHeight / 2;
+    const at = below ? `top:${Math.round(r.bottom + 8)}px;max-height:${Math.round(innerHeight - r.bottom - 16)}px` : `bottom:${Math.round(innerHeight - r.top + 8)}px;max-height:${Math.round(r.top - 16)}px`;
+    peek = { i, style: `left:${Math.round(box.left)}px;width:${Math.round(box.width)}px;${at}` };
+  }
 
   const it = $derived(result.item);
   const rates = $derived(result.rates.exalted ? result.rates : (app.econ?.snapshot.rates ?? { exalted: 1, chaos: 1 }));
@@ -69,6 +111,9 @@
     alertOpen = false;
     alertAdded = false;
     fc = null;
+    peek = null;
+    pinned = null;
+    tradeDesc = false;
     const h = result.ninja[0];
     if (h) {
       alertValue = Math.round(h.item.value * untrack(() => rates.exalted) * 10) / 10;
@@ -79,14 +124,18 @@
   const listingDiv = $derived(
     (trade?.listings ?? []).map((l) => toDiv(l.amount, l.currency, rates, category('Currency'))).filter((v): v is number => v != null),
   );
-  const estimate = $derived(median(listingDiv.slice(0, 5)));
+  const estimate = $derived(tradeDesc ? null : median(listingDiv.slice(0, 5)));
 
   async function search() {
     if (!spec) return;
     searching = true;
     tradeError = null;
+    peek = null;
+    pinned = null;
     try {
+      const desc = !!spec.sort_desc;
       trade = await api.tradeSearch($state.snapshot(spec));
+      tradeDesc = desc;
     } catch (e) {
       tradeError = String(e);
     } finally {
@@ -112,7 +161,9 @@
   const kindLabel: Record<string, string> = { implicit: 'Implicit', rune: 'Augment', enchant: 'Enchant', crafted: 'Crafted', fractured: 'Fractured', desecrated: 'Desecrated' };
 </script>
 
-<div class="pv fade-in" class:compact>
+<div class="pv-host">
+<div class="pv-wrap" class:pinned={pinned != null && trade?.listings[pinned]}>
+<div class="pv fade-in" class:compact bind:this={root}>
   <div class="head">
     <div class="grow">
       <div class="name rarity-{it.rarity}">{it.name}</div>
@@ -142,7 +193,7 @@
     <div class="price-box panel">
       <div class="row">
         <div class="grow">
-          <div class="row label-row"><div class="label muted grow">poe.ninja price{#if it.stack && it.stack > 1} · each{/if}</div>{#if !compact}<CurrencySelect small />{/if}</div>
+          <div class="row wrap label-row"><div class="label muted grow">poe.ninja price{#if it.stack && it.stack > 1} · each{/if}</div>{#if !compact}<CurrencySelect small />{/if}</div>
           <div class="price display">{show(hit.item.value)}</div>
           <div class="faint">{alt(hit.item.value, rates, mode)}{#if it.stack && it.stack > 1} · stack of {it.stack} = <b class="gold">{show(hit.item.value * it.stack)}</b>{/if}</div>
           {#if hit.category === 'Currency'}<CurrencyPairs item={hit.item} />{/if}
@@ -197,13 +248,13 @@
       </div>
       <div class="flt">
         {#if spec.pdps_min != null}
-          <label class="f"><input type="checkbox" bind:checked={spec.use_pdps} /> <span class="grow">Physical DPS</span> <span class="muted">min</span><input type="number" bind:value={spec.pdps_min} /></label>
+          <label class="f"><input type="checkbox" bind:checked={spec.use_pdps} /> <span class="grow">Physical DPS</span> <span class="muted">min</span><input type="number" bind:value={spec.pdps_min} title={spec.pdps_min == null ? '' : String(spec.pdps_min)} /></label>
         {/if}
         {#if spec.edps_min != null}
-          <label class="f"><input type="checkbox" bind:checked={spec.use_edps} /> <span class="grow">Elemental DPS</span> <span class="muted">min</span><input type="number" bind:value={spec.edps_min} /></label>
+          <label class="f"><input type="checkbox" bind:checked={spec.use_edps} /> <span class="grow">Elemental DPS</span> <span class="muted">min</span><input type="number" bind:value={spec.edps_min} title={spec.edps_min == null ? '' : String(spec.edps_min)} /></label>
         {/if}
         {#if spec.ilvl_min != null}
-          <label class="f"><input type="checkbox" bind:checked={spec.use_ilvl} /> <span class="grow">Item level</span> <span class="muted">min</span><input type="number" bind:value={spec.ilvl_min} /></label>
+          <label class="f"><input type="checkbox" bind:checked={spec.use_ilvl} /> <span class="grow">Item level</span> <span class="muted">min</span><input type="number" bind:value={spec.ilvl_min} title={spec.ilvl_min == null ? '' : String(spec.ilvl_min)} /></label>
         {/if}
         {#if spec.base && spec.category}
           <label class="f"><input type="checkbox" bind:checked={spec.use_base} /> <span class="grow">Only base <b>{spec.base}</b></span></label>
@@ -213,7 +264,7 @@
             <input type="checkbox" bind:checked={s.enabled} />
             <span class="grow">{#if kindLabel[s.kind]}<span class="kind">{kindLabel[s.kind]}</span>{/if}{s.text}</span>
             {@render rollBar(rollOf.get(s.text))}
-            {#if s.min != null}<span class="muted">min</span><input type="number" step="any" bind:value={s.min} />{/if}
+            {#if s.min != null}<span class="muted mm">min</span><input type="number" step="any" bind:value={s.min} title={s.min == null ? '' : String(s.min)} aria-label="Minimum" /><span class="muted">{compact ? '–' : 'max'}</span><input type="number" step="any" placeholder={compact ? 'max' : '—'} bind:value={s.max} title={s.max == null ? '' : String(s.max)} aria-label="Maximum" />{/if}
           </label>
         {/each}
         {#each spec.unmatched as u (u)}<div class="f off faint" title="No trade filter matches this line">{u}</div>{/each}
@@ -228,26 +279,38 @@
     <div class="panel trade">
       <div class="row wrap">
         <div class="grow">
-          <div class="label muted">{#if hit}With these rolls · {/if}{trade.total} listed · cheapest {Math.min(5, listingDiv.length)}</div>
-          <div class="price display">{estimate != null ? `≈ ${show(estimate)}` : 'No listings'}</div>
+          <div class="label muted">{#if hit}With these rolls · {/if}{trade.total} listed · {tradeDesc ? 'most expensive first' : `cheapest ${Math.min(5, listingDiv.length)}`}</div>
+          <div class="price display">{estimate != null ? `≈ ${show(estimate)}` : tradeDesc && trade.listings.length ? show(listingDiv[0]) : 'No listings'}</div>
           {#if estimate != null}<div class="faint">{alt(estimate, rates, mode)}</div>{/if}
         </div>
-        {#if !hit && !compact}<CurrencySelect small />{/if}
+        {#if compact || !hit}<CurrencySelect small />{/if}
+        {#if spec}
+          <select class="sm-select" bind:value={spec.sort_desc} onchange={search} disabled={searching} aria-label="Listing order" title="Listing order">
+            <option value={false}>Cheapest first</option><option value={true}>Most expensive first</option>
+          </select>
+        {/if}
         <button class="sm" onclick={() => api.openUrl(trade!.url)}>Open on trade ↗</button>
         <button class="sm" onclick={saveSearch} disabled={saved}>{saved ? 'Saved' : 'Save search'}</button>
       </div>
-      <div class="listings">
+      <div class="listings" class:scroll={trade.listings.length > 10}>
         {#each trade.listings as l, i (i)}
           {@const d = listingDiv[i]}
-          <div class="lrow">
+          <!-- Hover or focus a listing: its mods against this item, in a panel that stays clear of the pointer. -->
+          <button type="button" class="lrow" class:peeked={peek?.i === i || pinned === i} disabled={!l.mods?.length} aria-pressed={pinned === i}
+            onmouseenter={(e) => l.mods?.length && pinned !== i && peekAt(i, e)} onmouseleave={() => (peek = null)}
+            onfocus={(e) => peekAt(i, e)} onblur={() => (peek = null)} onclick={() => pin(i)} title="Click to keep it open beside the price check">
             <b class="gold">{num(l.amount)} {l.currency}</b>
             {#if d != null && unitOf(d, mode, rates) !== l.currency}<span class="faint" data-tip={alt(d, rates, mode)}>({show(d)})</span>{/if}
             <span class="grow"></span>
             <span class="faint">{l.account ?? ''}</span>
             <span class="muted">{ago(l.indexed)}</span>
-          </div>
+          </button>
         {/each}
+        {#if trade.rest?.length}<button class="sm more" onclick={more} disabled={loadingMore}>{loadingMore ? 'Loading…' : `Show 10 more (${trade.rest.length} left)`}</button>{/if}
       </div>
+      {#if peek && trade.listings[peek.i]?.mods?.length}
+        <div class="peek panel" style={peek.style} role="tooltip">{@render vsList(trade.listings[peek.i])}</div>
+      {/if}
     </div>
   {/if}
 
@@ -282,6 +345,27 @@
     </div>
   {/if}
 </div>
+{#if pinned != null && trade?.listings[pinned]}
+  <aside class="side panel fade-in" aria-label="Listing compared with your item" bind:this={sideEl}>
+    <button class="ghost sm close" aria-label="Close the compare panel" onclick={() => (pinned = null)}>✕</button>
+    {@render vsList(trade.listings[pinned])}
+  </aside>
+{/if}
+</div>
+</div>
+
+{#snippet vsList(l: Listing)}
+  {@const vs = modsVs((l.mods ?? []).map((m) => m.text), it)}
+  <div class="row"><b class="gold grow">{num(l.amount)} {l.currency}</b><span class="faint">{l.account ?? ''}</span></div>
+  <div class="faint">This listing's mods · ▲▼ against the item you checked</div>
+  {#each vs.rows as r, k (k)}
+    {@const kind = l.mods![k].kind}
+    <div class="drow"><span class="grow">{#if kindLabel[kind]}<span class="kind">{kindLabel[kind]}</span>{/if}{r.text}</span>
+      {#if r.theirs}<span class="faint">yours lacks</span>{:else if r.delta != null && Math.abs(r.delta) > 1e-9}<b class={r.delta > 0 ? 'up' : 'down'}>{r.delta > 0 ? '▲ +' : '▼ '}{fmt(r.delta)}</b>{:else if r.delta != null}<span class="muted">same</span>{/if}
+    </div>
+  {/each}
+  {#each vs.missing as m (m)}<div class="drow down"><span class="grow">✗ {m}</span><span class="faint">only yours</span></div>{/each}
+{/snippet}
 
 {#snippet rollBar(r: ReturnType<typeof roll> | undefined)}
   {#if r}
@@ -320,6 +404,7 @@
   .panel { padding: 12px; }
   .pad { padding: 10px 12px; }
   .label { font-size: 12px; }
+  .label-row .label { flex: 1 0 auto; } /* the picker wraps under it rather than covering it */
   .price { font-size: 26px; color: var(--gold2); line-height: 1.2; }
   .gold { color: var(--gold2); }
   .stats { display: flex; gap: 16px; margin-top: 10px; font-size: 13px; flex-wrap: wrap; }
@@ -331,14 +416,39 @@
   .filters h3 { margin: 0; }
   .sm-select { height: 28px; font-size: 12px; }
   .flt { display: flex; flex-direction: column; gap: 2px; margin: 10px 0; }
-  .f { display: flex; align-items: center; gap: 8px; padding: 4px 6px; border-radius: 6px; font-size: 13px; cursor: pointer; }
+  .f { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 8px; padding: 4px 6px; border-radius: 6px; font-size: 13px; cursor: pointer; }
+  /* The mod text keeps at least ~140px: below that the roll bar and min/max boxes wrap under it. */
+  .f > .grow { flex: 1 1 140px; min-width: 0; }
   .f:hover { background: var(--hover); }
   .f.off { opacity: 0.55; }
-  .f input[type='number'] { width: 72px; height: 26px; }
+  /* Each box grows with its number (never cut off) between 5 and 12 characters; hover shows the full value. */
+  .f input[type='number'] { field-sizing: content; width: auto; min-width: 5ch; max-width: 12ch; height: 26px; padding: 0 6px; flex: none; appearance: textfield; }
+  .f input[type='number']::-webkit-inner-spin-button, .f input[type='number']::-webkit-outer-spin-button { appearance: none; margin: 0; }
+  /* The popup is narrow: no min/max words, so the mod text keeps its width. */
+  .compact .f .mm { display: none; }
+  .compact .f { gap: 6px; }
   .kind { font-size: 10px; text-transform: uppercase; color: var(--muted); margin-right: 6px; letter-spacing: 0.05em; }
   .trade > .row > .grow { flex: 1 1 200px; }
   .listings { margin-top: 8px; display: flex; flex-direction: column; }
-  .lrow { display: flex; gap: 8px; align-items: center; padding: 5px 2px; border-top: 1px solid #241a10; font-size: 13px; }
+  .lrow { display: flex; gap: 8px; align-items: center; padding: 5px 2px; border-top: 1px solid #241a10; font-size: 13px; border-radius: 4px; }
+  button.lrow { flex-wrap: wrap; row-gap: 2px; height: auto; width: 100%; background: none; border: 0; border-top: 1px solid #241a10; border-radius: 0; text-align: left; font: inherit; font-size: 13px; color: inherit; cursor: default; }
+  button.lrow:disabled { opacity: 1; }
+  .lrow.peeked { background: var(--hover); }
+  /* Side by side when there is room for both; under the listings when the price check is narrow. */
+  .pv-host { container-type: inline-size; }
+  .pv-wrap { display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px; align-items: start; }
+  .pv-wrap.pinned { grid-template-columns: minmax(0, 1fr) min(360px, 45%); }
+  .side { position: sticky; top: 0; max-height: calc(100vh - 70px); overflow: auto; display: flex; flex-direction: column; gap: 4px; font-size: 13px; color: #b9b2ff; }
+  .side .close { position: absolute; top: 6px; right: 6px; }
+  @container (max-width: 720px) {
+    .pv-wrap.pinned { grid-template-columns: minmax(0, 1fr); }
+    .side { position: relative; max-height: none; } /* relative: anchors its close button */
+  }
+  .side > :global(.row:first-of-type) { padding-right: 28px; }
+  .listings.scroll { max-height: 360px; overflow-y: auto; }
+  .more { margin-top: 6px; align-self: center; }
+  .peek { position: fixed; z-index: 50; overflow: auto; display: flex; flex-direction: column; gap: 4px; font-size: 13px; color: #b9b2ff; box-shadow: 0 12px 32px #000a; background: var(--bg); }
+  .peek .drow b { min-width: 56px; }
   .mods { display: flex; flex-direction: column; gap: 4px; font-size: 13px; color: #b9b2ff; }
   .mod { display: flex; gap: 8px; align-items: center; }
   .compact .price { font-size: 24px; }

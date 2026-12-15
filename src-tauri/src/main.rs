@@ -897,6 +897,16 @@ async fn trade_search(st: State<'_, AppState>, spec: SearchSpec) -> Result<Trade
     st.trade.search(&spec).await
 }
 
+/// The next listings of a search ("Show 10 more"); the hashes come from `TradeResult.rest`.
+#[tauri::command]
+async fn trade_more(
+    st: State<'_, AppState>,
+    query_id: String,
+    hashes: Vec<String>,
+) -> Result<Vec<trade::Listing>, String> {
+    st.trade.fetch(&query_id, &hashes).await
+}
+
 #[tauri::command]
 fn recent_checks(st: State<'_, AppState>) -> Vec<PriceResult> {
     st.recent.lock().unwrap().clone()
@@ -1228,6 +1238,7 @@ fn main() {
             series,
             price_text,
             trade_search,
+            trade_more,
             recent_checks,
             open_url,
             hide_popup,

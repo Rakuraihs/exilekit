@@ -35,6 +35,29 @@
   const close = async () => (pinned ? (await win())?.close() : api.hidePopup());
   const pin = () => result && api.pinPopup($state.snapshot(result) as PriceResult);
   const drag = async (e: MouseEvent) => { if (e.button === 0) (await win())?.startDragging(); };
+
+  /** A pinned listing opens a compare panel beside the price check: the window grows by its width (towards
+   *  the side with room on this monitor) and shrinks back where it was when the panel closes. */
+  const SIDE = 370;
+  let widened: { x: number } | null = null;
+  async function side(open: boolean) {
+    const w = await win();
+    if (!w || open === !!widened) return;
+    const { currentMonitor, LogicalSize, PhysicalPosition } = await import('@tauri-apps/api/window');
+    const k = await w.scaleFactor(), size = (await w.innerSize()).toLogical(k), pos = await w.outerPosition();
+    if (open) {
+      const m = await currentMonitor(), grow = Math.round(SIDE * k);
+      const right = m ? m.position.x + m.size.width : Infinity;
+      widened = { x: pos.x };
+      await w.setSize(new LogicalSize(size.width + SIDE, size.height));
+      if (pos.x + Math.round((size.width + SIDE) * k) > right) await w.setPosition(new PhysicalPosition(Math.max(m?.position.x ?? 0, pos.x - grow), pos.y));
+    } else {
+      const x = widened!.x;
+      widened = null;
+      await w.setSize(new LogicalSize(Math.max(320, size.width - SIDE), size.height));
+      if (x !== pos.x) await w.setPosition(new PhysicalPosition(x, pos.y));
+    }
+  }
 </script>
 
 <Tooltip />
@@ -63,7 +86,7 @@
       <p class="error">{error}</p>
     {:else if result}
       {#if loading}<div class="refresh muted">Checking…</div>{/if}
-      <PriceView {result} compact />
+      <PriceView {result} compact onpin={side} />
     {:else}
       <p class="muted">Hover an item in game and press <kbd>{app.settings?.hotkeys.price_check || 'Ctrl+E'}</kbd>.</p>
     {/if}
