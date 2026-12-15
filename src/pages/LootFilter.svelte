@@ -98,9 +98,16 @@
       beam: '', beam_temp: true, icon_size: -1, icon_color: 'White', icon_shape: 'Circle' };
     saveTiers([...tiers, t]);
   }
+  /** A General tier from 0 is the bottom tier: every priced item reaches it, and it also catches every currency, unique and gem. */
+  const hasBottom = $derived(tiers.some((t) => t.cat === '' && t.min <= 0));
+  const addBottom = () => saveTiers([...tiers, { name: 'Everything else', min: 0, unit: 'ex', cat: '', font: 34,
+    text: [200, 200, 200, 255], border: [90, 90, 90, 255], bg: [20, 20, 20, 220], sound: 0, volume: 300, custom_sound: '',
+    beam: '', beam_temp: false, icon_size: -1, icon_color: 'White', icon_shape: 'Circle' }]);
   /** Give a category its own ladder, starting as a copy of General. */
   const customise = () => saveTiers([...tiers, ...tiers.filter((t) => t.cat === '').map((t) => ({ ...t, cat: section }))]);
   const useGeneral = () => saveTiers(tiers.filter((t) => t.cat !== section));
+  /** Every group a profile can price: each poe.ninja category plus gold (by pile size) and chance bases. */
+  const allGroups = $derived([...cats.map((c) => ({ type: c.type, label: c.label })), { type: 'Gold', label: 'Gold piles' }, { type: 'ChanceBases', label: 'Chance bases' }, { type: 'CraftingBases', label: 'Crafting bases (white, item level 75+)' }]);
   const toggleCat = (type: string) =>
     saveProfile({ skip: prof.skip.includes(type) ? prof.skip.filter((t) => t !== type) : [...prof.skip, type] });
   const toggleFile = (f: string) =>
@@ -169,7 +176,7 @@
 
 <div class="page">
   <h1>Loot Filter</h1>
-  <p class="muted lead">ExileKit writes a copy of each filter you tick with price tiers on top. Items are grouped by today's poe.ninja price and regrouped every time prices update. Items below your lowest tier keep your filter's own look; your filter files are never changed. A filter can't print prices on labels, so each tier's look is the price tag. Rares can't be priced by a filter: use the price check for those.</p>
+  <p class="muted lead">ExileKit writes a copy of each filter you tick with price tiers on top. Items are grouped by today's poe.ninja price and regrouped every time prices update. Items below your lowest tier keep your filter's own look unless you add a tier from 0; your filter files are never changed. A filter can't print prices on labels, so each tier's look is the price tag. Rares can't be priced by a filter: use the price check for those.</p>
 
   <div class="panel box">
     {#if !info}
@@ -265,7 +272,13 @@
         {/if}
         {#if !usesGeneral}<button onclick={add}>+ Add tier</button>{/if}
       </div>
-      {#if section === ''}<p class="muted">General applies to every category that has no tiers of its own. Change it, add tiers, or pick a category on the left to give it its own. Map icons: the tier sets the colour and size (colour = price), each category sets the shape (uniques ★, gems ▲, runes and soul cores ◆, Breach ⬢, Abyss ☾…).</p>{/if}
+      {#if section === ''}<p class="muted">General applies to every category that has no tiers of its own. Change it, add tiers, or pick a category on the left to give it its own. Map icons: the tier sets the colour and size (colour = price), each category sets the shape (uniques ★, gems ▲, runes and soul cores ◆, Breach ⬢, Abyss ☾…). Gold piles take a General tier's look by size (5000+, 2000+, any with a tier from 0), and white bases of a unique worth 1 div or more get a green chance-base label.</p>
+        <div class="groups" role="group" aria-label="Groups this profile prices">
+          <span class="muted">Groups (untick one to leave it to your own filter):</span>
+          {#each allGroups as g (g.type)}<label class="check"><input type="checkbox" checked={!prof.skip.includes(g.type)} onchange={() => toggleCat(g.type)} /> {g.label}</label>{/each}
+        </div>
+        {#if !hasBottom}<div class="row wrap"><p class="muted grow">Items cheaper than your lowest tier keep your filter's own look. A tier from 0 covers every item instead: all currencies, uniques, gems and gold, priced or not.</p><button onclick={addBottom}>+ Cover every item</button></div>{/if}
+      {/if}
       {#if soundError}<p class="error">{soundError}</p>{/if}
 
       {#if usesGeneral}
@@ -356,6 +369,7 @@
 <style>
 
   .lead { max-width: 900px; }
+  .groups { display: flex; flex-wrap: wrap; gap: 4px 14px; align-items: center; }
   .nowrap { white-space: nowrap; gap: 6px; }
   .search { width: 100%; }
   .profiles button.on { background: #2a1f12; border-color: var(--gold); color: var(--gold2); }

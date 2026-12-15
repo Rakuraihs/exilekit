@@ -94,6 +94,8 @@ export function applyTheme(tiers: Tier[], theme: Theme, exPerDiv: number): Tier[
         bg: rgba(st.bg), text: rgba(st.text), border: rgba(st.border), font: st.font, beam: st.beam, beam_temp: !!st.temp,
         icon_size: st.icon ? st.icon[0] : -1, icon_color: st.icon?.[1] ?? 'White', icon_shape: st.icon?.[2] ?? 'Circle',
       });
+      // The bottom tier (from 0) catches every cheap drop: it keeps the theme's colours but stays quiet.
+      if (floor(tiers[i]) <= 0) Object.assign(out[i], { beam: '', icon_size: -1 });
     });
   }
   return out;

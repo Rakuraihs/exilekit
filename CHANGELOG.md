@@ -11,6 +11,15 @@ All notable changes to ExileKit. Format: [Keep a Changelog](https://keepachangel
   ▲/▼ against your roll, plus the mods only one of them has.
 - Price check trade search: a max box next to every min, a "Most expensive first" order, and the currency picker in
   the listings box (also in the hotkey price window).
+- Loot filter marks white crafting bases: the top base of each gear slot (from game data) at item level 82+, and more
+  quietly at 75-81. poe.ninja has no base prices for PoE2, so they're highlighted, not priced. Toggle "Crafting bases"
+  in the General groups.
+- Loot filter: every profile now covers every item out of the box. A tier from 0 ("Everything else") gives every
+  currency, unique and gem an ExileKit look, including cheap ones and those poe.ninja has no reliable price for. Existing
+  profiles get it once; delete it to let cheap items keep your own filter's look ("+ Cover every item" adds it back).
+- Loot filter: General lists every group (each category, gold piles, chance bases) with a tick to turn it on or off.
+- Loot filter: gold piles are highlighted by size (5000+ and 2000+, plus every pile with a tier from 0).
+- Loot filter: white (normal) bases of a unique worth 1 Divine or more get a green chance-base label.
 - Choose the currency prices are shown in: Divine, Exalted, Chaos, Annulment, Chance or Alchemy (or adaptive ex / div).
   The picker is on Price Checker, Economy, Market Movers and Settings, and one choice applies everywhere.
 - Every price also shows its cost in div, ex and chaos underneath (on hover in Market Movers and the Dashboard

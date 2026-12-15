@@ -13,6 +13,18 @@ pub const SUFFIX: &str = " (ExileKit)";
 const MIN_VOLUME_DIV: f64 = 1.0;
 /// Uniques with fewer listings than this are skipped for the same reason.
 const MIN_LISTINGS: u32 = 5;
+/// Gold has no price, so its pile size picks the look, climbing the General ladder from its cheapest tier.
+// ponytail: fixed endgame pile sizes, per-area-level sizes if campaign gold feels too loud.
+const GOLD_PILES: [u32; 3] = [0, 2000, 5000];
+/// A white (normal) base is worth chancing when its most valuable unique reaches this many Divine.
+const CHANCE_DIV: f64 = 1.0;
+/// The top base of each gear slot, from game data (`scripts/crafting-bases.mjs`): white ones at a high item level
+/// are what crafters look for. Not priced (poe.ninja has no base prices in PoE2), only marked.
+const CRAFTING_BASES: &str = include_str!("crafting-bases.txt");
+/// Item level for the best mod tiers, and a quieter look for the level below it.
+const CRAFT_ILVL: [(u32, &str); 2] = [(82, "82+"), (75, "75-81")];
+/// What a bottom (0) tier catches when poe.ninja has no usable price: class names as the game's own filters use them.
+const ANY_CURRENCY: &str = "\"Stackable Currency\" \"Omen\" \"Augment\" \"Incubators\" \"Map Fragments\" \"Tablet\" \"Wombgifts\" \"Pinnacle Keys\" \"Vault Keys\" \"Expedition Logbook\"";
 /// The game rejects a filter with any other beam/icon colour or icon shape.
 pub const COLORS: [&str; 11] = [
     "Red", "Green", "Blue", "Brown", "White", "Yellow", "Cyan", "Grey", "Orange", "Pink", "Purple",
@@ -79,9 +91,14 @@ fn ladder(tiers: &[Tier], ord: &[usize], cat: &str) -> Vec<usize> {
 
 /// Items per tier (same order as `tiers`), most valuable first. Each item goes to the highest tier of its
 /// category's ladder that it reaches; items below every tier are left out, so the user's own filter keeps them.
+/// With a bottom tier (General from 0) thinly traded items are priced too: otherwise the catch-alls would give a
+/// rare chase item the quiet bottom look over the source filter's loud rule.
 pub fn groups(snap: &Snapshot, tiers: &[Tier], skip: &[String]) -> Vec<Vec<Entry>> {
     let rate = snap.rates.exalted;
     let ord = order(tiers, rate);
+    let cover = ord
+        .iter()
+        .any(|&i| tiers[i].cat.is_empty() && tiers[i].floor_ex(rate) <= 0.0);
     let gem = regex::Regex::new(r"^(Uncut \w+ Gem) \(Level (\d+)\)$").unwrap();
     let mut out = vec![Vec::new(); tiers.len()];
     for c in snap
@@ -107,18 +124,16 @@ pub fn groups(snap: &Snapshot, tiers: &[Tier], skip: &[String]) -> Vec<Vec<Entry
                 cat_type: c.kind_type.clone(),
             };
             if c.kind == "stash" {
-                if let Some(b) = i
-                    .base
-                    .as_ref()
-                    .filter(|b| i.listings.unwrap_or(0) >= MIN_LISTINGS && !b.contains('"'))
-                {
+                if let Some(b) = i.base.as_ref().filter(|b| {
+                    (cover || i.listings.unwrap_or(0) >= MIN_LISTINGS) && !b.contains('"')
+                }) {
                     if uniques.get(b).is_none_or(|e| e.ex < ex) {
                         uniques.insert(b.clone(), entry(b.clone(), "unique", None));
                     }
                 }
                 continue;
             }
-            if i.volume.unwrap_or(0.0) < MIN_VOLUME_DIV {
+            if !cover && i.volume.unwrap_or(0.0) < MIN_VOLUME_DIV {
                 continue;
             }
             let e = match gem.captures(&i.name) {
@@ -206,14 +221,31 @@ pub fn build(
     shapes: &BTreeMap<String, String>,
 ) -> String {
     let g = groups(snap, tiers, skip);
-    let ord = order(tiers, snap.rates.exalted);
+    let rate = snap.rates.exalted;
+    let ord = order(tiers, rate);
+    // The General ladder from its cheapest tier up; a tier from 0 is the bottom tier that covers every item.
+    let asc: Vec<usize> = ord
+        .iter()
+        .rev()
+        .copied()
+        .filter(|&i| tiers[i].cat.is_empty())
+        .collect();
+    let bottom = asc
+        .first()
+        .copied()
+        .filter(|&i| tiers[i].floor_ex(rate) <= 0.0);
     let mut out = format!(
         "# ExileKit price tiers: generated from poe.ninja prices ({}, league {}).\n\
          # Rebuilt automatically when prices change. Edit \"{source_name}\" or the tiers in ExileKit: this file is overwritten.\n\
-         # Tiers: {}. Cheaper items fall through to the rules of \"{source_name}\" below.\n\n",
+         # Tiers: {}. {}\n\n",
         snap.updated_at,
         snap.league,
-        ord.iter().map(|&i| label(&tiers[i])).collect::<Vec<_>>().join(", ")
+        ord.iter().map(|&i| label(&tiers[i])).collect::<Vec<_>>().join(", "),
+        if bottom.is_some() {
+            "Every currency, unique and gem gets at least the lowest tier's look.".to_string()
+        } else {
+            format!("Cheaper items fall through to the rules of \"{source_name}\" below.")
+        }
     );
     for &i in &ord {
         let (t, l) = (&tiers[i], label(&tiers[i]));
@@ -243,6 +275,96 @@ pub fn build(
                     quoted(of("unique").map(|e| &e.base))
                 );
             }
+        }
+    }
+    let on = |group: &str| !skip.iter().any(|s| s == group);
+    let piles = if on("Gold") {
+        &GOLD_PILES[usize::from(bottom.is_none())..]
+    } else {
+        &[][..]
+    };
+    for (&size, &i) in piles.iter().zip(&asc).collect::<Vec<_>>().into_iter().rev() {
+        let at_least = if size > 0 {
+            format!("\tStackSize >= {size}\n")
+        } else {
+            String::new()
+        };
+        out += &format!(
+            "Show # ExileKit {}: gold pile of {size}+\n\tBaseType == \"Gold\"\n{at_least}{}\n",
+            label(&tiers[i]),
+            style(&tiers[i], None)
+        );
+    }
+    let chance: BTreeSet<&String> = snap
+        .categories
+        .iter()
+        .filter(|c| c.kind == "stash" && !skip.contains(&c.kind_type))
+        .flat_map(|c| &c.items)
+        .filter(|i| i.value >= CHANCE_DIV && i.listings.unwrap_or(0) >= MIN_LISTINGS)
+        .filter_map(|i| i.base.as_ref())
+        .filter(|b| !b.contains('"'))
+        .collect();
+    if !chance.is_empty() && on("ChanceBases") {
+        let green = Tier {
+            font: 40,
+            text: [125, 255, 89, 255],
+            border: [125, 255, 89, 255],
+            bg: [0, 50, 0, 255],
+            icon_size: 2,
+            icon_color: "Green".into(),
+            icon_shape: "Kite".into(),
+            ..Default::default()
+        };
+        out += &format!(
+            "Show # ExileKit chance base: a unique on this base is worth {CHANCE_DIV}+ div\n\tRarity Normal\n\tCorrupted False\n\tMirrored False\n\tBaseType == {}\n{}\n",
+            quoted(chance.into_iter()),
+            style(&green, None)
+        );
+    }
+    let crafting: Vec<String> = CRAFTING_BASES
+        .lines()
+        .filter(|l| !l.is_empty() && !l.starts_with('#'))
+        .map(str::to_string)
+        .collect();
+    if on("CraftingBases") && !crafting.is_empty() {
+        for (k, (ilvl, what)) in CRAFT_ILVL.iter().enumerate() {
+            let look = Tier {
+                font: if k == 0 { 40 } else { 34 },
+                text: [255, 255, 255, 255],
+                border: if k == 0 {
+                    [100, 180, 255, 255]
+                } else {
+                    [70, 110, 160, 255]
+                },
+                bg: [15, 30, 60, 255],
+                icon_size: if k == 0 { 2 } else { -1 },
+                icon_color: "Blue".into(),
+                icon_shape: "Diamond".into(),
+                ..Default::default()
+            };
+            out += &format!(
+                "Show # ExileKit crafting base, item level {what}: the top base of its slot\n\tRarity Normal\n\tCorrupted False\n\tMirrored False\n\tItemLevel >= {ilvl}\n\tBaseType == {}\n{}\n",
+                quoted(crafting.iter()),
+                style(&look, None)
+            );
+        }
+    }
+    if let Some(b) = bottom {
+        let (l, look) = (label(&tiers[b]), style(&tiers[b], None));
+        for (what, rule) in [
+            ("currency", format!("Class == {ANY_CURRENCY}")),
+            ("unique", "Rarity Unique".to_string()),
+            (
+                "gem",
+                "Class == \"Skill Gems\" \"Support Gems\"".to_string(),
+            ),
+            (
+                "uncut gem",
+                "BaseType \"Uncut Skill Gem\" \"Uncut Spirit Gem\" \"Uncut Support Gem\""
+                    .to_string(),
+            ),
+        ] {
+            out += &format!("Show # ExileKit {l}: any other {what}\n\t{rule}\n{look}\n");
         }
     }
     out += "# ---------------------------------------------------------------------------------------------\n\n";
@@ -461,8 +583,113 @@ mod tests {
         );
     }
 
+    #[test]
+    fn bottom_tier_covers_every_currency_unique_gem_gold_and_chance_bases() {
+        let mut t = tiers();
+        let low = Tier {
+            name: "Everything else".into(),
+            min: 0.0,
+            ..Default::default()
+        };
+        t.push(low);
+        let mut s = snap();
+        s.categories[2]
+            .items
+            .push(item("Belt Prize", 2.0, None, Some("Heavy Belt"), Some(30)));
+        let f = build(
+            &s,
+            "Show # mine\n",
+            "Mine.filter",
+            &t,
+            &[],
+            &crate::settings::default_shapes(),
+        );
+        let src = f.find("Show # mine").unwrap();
+        // Priced items under every other tier land in the bottom tier; thinly traded ones are priced too (Regal Shard
+        // 1 div, Rare Find 5 div), so the catch-alls never give them the quiet look.
+        let dv = f.find("ExileKit Divine+").unwrap();
+        let big = f.find("ExileKit Big").unwrap();
+        assert!(f[dv..].contains("\"Regal Shard\"") && f[big..dv].contains("\"Grand Regalia\""));
+        assert!(f.contains(
+            "ExileKit Everything else (>= 0 ex): Currency\n\tBaseType == \"Orb of Alchemy\""
+        ));
+        let any = f
+            .find("any other currency\n\tClass == \"Stackable Currency\"")
+            .unwrap();
+        for k in [
+            "any other unique\n\tRarity Unique\n",
+            "any other gem\n",
+            "any other uncut gem\n\tBaseType \"Uncut Skill Gem\"",
+        ] {
+            let at = f.find(k).unwrap();
+            assert!(any < at && at < src, "{k}");
+        }
+        // Gold: biggest pile first, each pile one tier up from the bottom.
+        let (g5, g2, g0) = (
+            f.find("pile of 5000+").unwrap(),
+            f.find("pile of 2000+").unwrap(),
+            f.find("pile of 0+").unwrap(),
+        );
+        assert!(g5 < g2 && g2 < g0 && g0 < any);
+        assert!(f.contains(
+            "Decent (>= 10 ex): gold pile of 5000+\n\tBaseType == \"Gold\"\n\tStackSize >= 5000\n"
+        ));
+        assert!(f.contains("Worth a look (>= 3 ex): gold pile of 2000+\n"));
+        assert!(f.contains(
+            "Everything else (>= 0 ex): gold pile of 0+\n\tBaseType == \"Gold\"\n\tSetFontSize"
+        ));
+        // Chance bases: a reliable 2 div unique marks its white base; 2 listings or under 1 div does not.
+        let c = f.find("Rarity Normal\n\tCorrupted False\n\tMirrored False\n\tBaseType == \"Heavy Belt\"\n").unwrap();
+        assert!(
+            c < any && !f[c..any].contains("Viper Cap") && !f[c..any].contains("Grand Regalia")
+        );
+        // Crafting bases from game data: white, 82+ first (the 75+ block comes after it), exact base names.
+        let c82 = f.find("crafting base, item level 82+").unwrap();
+        let c75 = f.find("crafting base, item level 75-81").unwrap();
+        assert!(
+            c82 < c75
+                && f[c82..].contains("ItemLevel >= 82")
+                && f[c82..c75].contains("\"Warlord Cuirass\"")
+        );
+        // Without a bottom tier: no catch-alls, and the smallest gold piles keep the source's look.
+        let f = build(
+            &snap(),
+            "",
+            "Mine.filter",
+            &tiers(),
+            &[],
+            &crate::settings::default_shapes(),
+        );
+        assert!(
+            !f.contains("any other") && !f.contains("pile of 0+") && f.contains("pile of 2000+")
+        );
+        // Gold and chance bases are groups like any category: ticked off, they write nothing.
+        let off = ["Gold", "ChanceBases", "CraftingBases"].map(String::from);
+        let mut s = snap();
+        s.categories[2]
+            .items
+            .push(item("Belt Prize", 2.0, None, Some("Heavy Belt"), Some(30)));
+        let f = build(
+            &s,
+            "",
+            "Mine.filter",
+            &crate::settings::default_tiers(),
+            &off,
+            &crate::settings::default_shapes(),
+        );
+        assert!(
+            !f.contains("\"Gold\"")
+                && !f.contains("Rarity Normal")
+                && f.contains("any other unique")
+        );
+    }
+
+    /// The default ladder without its bottom tier, so cheaper items fall through.
     fn tiers() -> Vec<Tier> {
         crate::settings::default_tiers()
+            .into_iter()
+            .filter(|t| t.min > 0.0)
+            .collect()
     }
 
     #[test]
