@@ -440,7 +440,7 @@
   .side .close { position: absolute; top: 6px; right: 6px; }
   @container (max-width: 720px) {
     .pv-wrap.pinned { grid-template-columns: minmax(0, 1fr); }
-    .side { position: static; max-height: none; }
+    .side { position: relative; max-height: none; } /* relative: anchors its close button */
   }
   .side > :global(.row:first-of-type) { padding-right: 28px; }
   .listings.scroll { max-height: 360px; overflow-y: auto; }
