@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { tick, untrack } from 'svelte';
+  import { untrack } from 'svelte';
   import { api } from '../lib/api';
   import { forecast, type Forecast } from '../lib/forecast';
   import { ago, alt, compare, median, modKey, modsVs, num, pct, price, roll, slotName, slotOf, toDiv, unitOf } from '../lib/format';
@@ -37,8 +37,10 @@
   const pin = (i: number) => {
     pinned = pinned === i ? null : i;
     peek = null;
-    // Narrow: the panel sits under the listings, so bring it into view.
-    if (pinned != null) tick().then(() => sideEl?.scrollIntoView({ block: 'nearest', behavior: 'smooth' }));
+    // Narrow: the panel sits under the listings, so bring it into view. Checked after the popup has had time
+    // to widen for it (then it sits beside the listings and nothing should scroll).
+    if (pinned != null)
+      setTimeout(() => sideEl && getComputedStyle(sideEl).position !== 'sticky' && sideEl.scrollIntoView({ block: 'nearest', behavior: 'smooth' }), 300);
   };
   let loadingMore = $state(false);
   /** The next 10 listings of the same search (one fetch request, only on click: the trade site rate-limits). */
