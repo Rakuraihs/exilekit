@@ -5,6 +5,10 @@ All notable changes to ExileKit. Format: [Keep a Changelog](https://keepachangel
 ## [Unreleased]
 
 ### Added
+- Price check trade listings: hover (or focus) a listing to see its mods next to the item you checked, each with
+  ▲/▼ against your roll, plus the mods only one of them has.
+- Price check trade search: a max box next to every min, a "Most expensive first" order, and the currency picker in
+  the listings box (also in the hotkey price window).
 - Choose the currency prices are shown in: Divine, Exalted, Chaos, Annulment, Chance or Alchemy (or adaptive ex / div).
   The picker is on Price Checker, Economy, Market Movers and Settings, and one choice applies everywhere.
 - Every price also shows its cost in div, ex and chaos underneath (on hover in Market Movers and the Dashboard

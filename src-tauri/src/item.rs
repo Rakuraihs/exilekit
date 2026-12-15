@@ -113,7 +113,7 @@ fn ranges(s: &str) -> Vec<(f64, f64)> {
 }
 
 /// Clean a mod line: drop advanced-copy ranges "45(40-49)" -> "45", tags "[A|B]" -> "B", kind suffix.
-fn clean_mod(line: &str) -> (String, Option<String>) {
+pub fn clean_mod(line: &str) -> (String, Option<String>) {
     let line = line
         .trim_end()
         .trim_end_matches("— Unscalable Value")

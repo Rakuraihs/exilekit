@@ -2,7 +2,7 @@
   import { untrack } from 'svelte';
   import { api } from '../lib/api';
   import { forecast, type Forecast } from '../lib/forecast';
-  import { ago, alt, compare, median, modKey, num, pct, price, roll, slotName, slotOf, toDiv, unitOf } from '../lib/format';
+  import { ago, alt, compare, median, modKey, modsVs, num, pct, price, roll, slotName, slotOf, toDiv, unitOf } from '../lib/format';
   import { app, category, saveSettings, toggleWatch, uid, unit } from '../lib/store.svelte';
   import type { PriceResult, SearchSpec, TradeResult } from '../lib/types';
   import CurrencyPairs from './CurrencyPairs.svelte';
@@ -21,6 +21,17 @@
   let alertRule = $state<'above' | 'below' | 'rise' | 'drop'>('below');
   let alertValue = $state(0);
   let alertAdded = $state(false);
+  /** Listings come most expensive first (as last searched); then there is no "cheapest" estimate. */
+  let tradeDesc = $state(false);
+  /** The hovered listing and where its compare panel goes: over the half of the window away from the pointer. */
+  let peek = $state<{ i: number; style: string } | null>(null);
+  let root = $state<HTMLElement>();
+  function peekAt(i: number, e: Event) {
+    const r = (e.currentTarget as HTMLElement).getBoundingClientRect(), box = root!.getBoundingClientRect();
+    const below = r.top + r.height / 2 < innerHeight / 2;
+    const at = below ? `top:${Math.round(r.bottom + 8)}px;max-height:${Math.round(innerHeight - r.bottom - 16)}px` : `bottom:${Math.round(innerHeight - r.top + 8)}px;max-height:${Math.round(r.top - 16)}px`;
+    peek = { i, style: `left:${Math.round(box.left)}px;width:${Math.round(box.width)}px;${at}` };
+  }
 
   const it = $derived(result.item);
   const rates = $derived(result.rates.exalted ? result.rates : (app.econ?.snapshot.rates ?? { exalted: 1, chaos: 1 }));
@@ -69,6 +80,8 @@
     alertOpen = false;
     alertAdded = false;
     fc = null;
+    peek = null;
+    tradeDesc = false;
     const h = result.ninja[0];
     if (h) {
       alertValue = Math.round(h.item.value * untrack(() => rates.exalted) * 10) / 10;
@@ -79,14 +92,17 @@
   const listingDiv = $derived(
     (trade?.listings ?? []).map((l) => toDiv(l.amount, l.currency, rates, category('Currency'))).filter((v): v is number => v != null),
   );
-  const estimate = $derived(median(listingDiv.slice(0, 5)));
+  const estimate = $derived(tradeDesc ? null : median(listingDiv.slice(0, 5)));
 
   async function search() {
     if (!spec) return;
     searching = true;
     tradeError = null;
+    peek = null;
     try {
+      const desc = !!spec.sort_desc;
       trade = await api.tradeSearch($state.snapshot(spec));
+      tradeDesc = desc;
     } catch (e) {
       tradeError = String(e);
     } finally {
@@ -112,7 +128,7 @@
   const kindLabel: Record<string, string> = { implicit: 'Implicit', rune: 'Augment', enchant: 'Enchant', crafted: 'Crafted', fractured: 'Fractured', desecrated: 'Desecrated' };
 </script>
 
-<div class="pv fade-in" class:compact>
+<div class="pv fade-in" class:compact bind:this={root}>
   <div class="head">
     <div class="grow">
       <div class="name rarity-{it.rarity}">{it.name}</div>
@@ -213,7 +229,7 @@
             <input type="checkbox" bind:checked={s.enabled} />
             <span class="grow">{#if kindLabel[s.kind]}<span class="kind">{kindLabel[s.kind]}</span>{/if}{s.text}</span>
             {@render rollBar(rollOf.get(s.text))}
-            {#if s.min != null}<span class="muted">min</span><input type="number" step="any" bind:value={s.min} />{/if}
+            {#if s.min != null}<span class="muted mm">min</span><input type="number" step="any" bind:value={s.min} aria-label="Minimum" /><span class="muted">{compact ? '–' : 'max'}</span><input type="number" step="any" placeholder={compact ? 'max' : '—'} bind:value={s.max} aria-label="Maximum" />{/if}
           </label>
         {/each}
         {#each spec.unmatched as u (u)}<div class="f off faint" title="No trade filter matches this line">{u}</div>{/each}
@@ -228,26 +244,49 @@
     <div class="panel trade">
       <div class="row wrap">
         <div class="grow">
-          <div class="label muted">{#if hit}With these rolls · {/if}{trade.total} listed · cheapest {Math.min(5, listingDiv.length)}</div>
-          <div class="price display">{estimate != null ? `≈ ${show(estimate)}` : 'No listings'}</div>
+          <div class="label muted">{#if hit}With these rolls · {/if}{trade.total} listed · {tradeDesc ? 'most expensive first' : `cheapest ${Math.min(5, listingDiv.length)}`}</div>
+          <div class="price display">{estimate != null ? `≈ ${show(estimate)}` : tradeDesc && trade.listings.length ? show(listingDiv[0]) : 'No listings'}</div>
           {#if estimate != null}<div class="faint">{alt(estimate, rates, mode)}</div>{/if}
         </div>
-        {#if !hit && !compact}<CurrencySelect small />{/if}
+        {#if compact || !hit}<CurrencySelect small />{/if}
+        {#if spec}
+          <select class="sm-select" bind:value={spec.sort_desc} onchange={search} disabled={searching} aria-label="Listing order" title="Listing order">
+            <option value={false}>Cheapest first</option><option value={true}>Most expensive first</option>
+          </select>
+        {/if}
         <button class="sm" onclick={() => api.openUrl(trade!.url)}>Open on trade ↗</button>
         <button class="sm" onclick={saveSearch} disabled={saved}>{saved ? 'Saved' : 'Save search'}</button>
       </div>
       <div class="listings">
         {#each trade.listings as l, i (i)}
           {@const d = listingDiv[i]}
-          <div class="lrow">
+          <!-- Hover or focus a listing: its mods against this item, in a panel that stays clear of the pointer. -->
+          <button type="button" class="lrow" class:peeked={peek?.i === i} disabled={!l.mods?.length} aria-expanded={peek?.i === i}
+            onmouseenter={(e) => l.mods?.length && peekAt(i, e)} onmouseleave={() => (peek = null)}
+            onfocus={(e) => peekAt(i, e)} onblur={() => (peek = null)} onclick={(e) => (peek?.i === i ? (peek = null) : peekAt(i, e))}>
             <b class="gold">{num(l.amount)} {l.currency}</b>
             {#if d != null && unitOf(d, mode) !== l.currency}<span class="faint" data-tip={alt(d, rates, mode)}>({show(d)})</span>{/if}
             <span class="grow"></span>
             <span class="faint">{l.account ?? ''}</span>
             <span class="muted">{ago(l.indexed)}</span>
-          </div>
+          </button>
         {/each}
       </div>
+      {#if peek && trade.listings[peek.i]?.mods?.length}
+        {@const l = trade.listings[peek.i]}
+        {@const vs = modsVs(l.mods!.map((m) => m.text), it)}
+        <div class="peek panel" style={peek.style} role="tooltip">
+          <div class="row"><b class="gold grow">{num(l.amount)} {l.currency}</b><span class="faint">{l.account ?? ''}</span></div>
+          <div class="faint">This listing's mods · ▲▼ against the item you checked</div>
+          {#each vs.rows as r, k (k)}
+            {@const kind = l.mods![k].kind}
+            <div class="drow"><span class="grow">{#if kindLabel[kind]}<span class="kind">{kindLabel[kind]}</span>{/if}{r.text}</span>
+              {#if r.theirs}<span class="faint">yours lacks</span>{:else if r.delta != null && Math.abs(r.delta) > 1e-9}<b class={r.delta > 0 ? 'up' : 'down'}>{r.delta > 0 ? '▲ +' : '▼ '}{fmt(r.delta)}</b>{:else if r.delta != null}<span class="muted">same</span>{/if}
+            </div>
+          {/each}
+          {#each vs.missing as m (m)}<div class="drow down"><span class="grow">✗ {m}</span><span class="faint">only yours</span></div>{/each}
+        </div>
+      {/if}
     </div>
   {/if}
 
@@ -334,11 +373,20 @@
   .f { display: flex; align-items: center; gap: 8px; padding: 4px 6px; border-radius: 6px; font-size: 13px; cursor: pointer; }
   .f:hover { background: var(--hover); }
   .f.off { opacity: 0.55; }
-  .f input[type='number'] { width: 72px; height: 26px; }
+  .f input[type='number'] { width: 60px; height: 26px; }
+  /* The popup is narrow: no min/max words and slimmer boxes, so the mod text keeps its width. */
+  .compact .f .mm { display: none; }
+  .compact .f input[type='number'] { width: 50px; padding: 0 6px; }
+  .compact .f { gap: 6px; }
   .kind { font-size: 10px; text-transform: uppercase; color: var(--muted); margin-right: 6px; letter-spacing: 0.05em; }
   .trade > .row > .grow { flex: 1 1 200px; }
   .listings { margin-top: 8px; display: flex; flex-direction: column; }
-  .lrow { display: flex; gap: 8px; align-items: center; padding: 5px 2px; border-top: 1px solid #241a10; font-size: 13px; }
+  .lrow { display: flex; gap: 8px; align-items: center; padding: 5px 2px; border-top: 1px solid #241a10; font-size: 13px; border-radius: 4px; }
+  button.lrow { height: auto; width: 100%; background: none; border: 0; border-top: 1px solid #241a10; border-radius: 0; text-align: left; font: inherit; font-size: 13px; color: inherit; cursor: default; }
+  button.lrow:disabled { opacity: 1; }
+  .lrow.peeked { background: var(--hover); }
+  .peek { position: fixed; z-index: 50; overflow: auto; display: flex; flex-direction: column; gap: 4px; font-size: 13px; color: #b9b2ff; box-shadow: 0 12px 32px #000a; background: var(--bg); }
+  .peek .drow b { min-width: 56px; }
   .mods { display: flex; flex-direction: column; gap: 4px; font-size: 13px; color: #b9b2ff; }
   .mod { display: flex; gap: 8px; align-items: center; }
   .compact .price { font-size: 24px; }

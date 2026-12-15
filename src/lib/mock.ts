@@ -88,7 +88,8 @@ const rare: PriceResult = {
   trade: {
     total: 37, url: 'https://www.pathofexile.com/trade2/search/poe2/Conquerors%20of%20Wraeclast',
     listings: [
-      { amount: 45, currency: 'exalted', indexed: new Date(Date.now() - 3600e3).toISOString(), account: 'Seller#1234' },
+      { amount: 45, currency: 'exalted', indexed: new Date(Date.now() - 3600e3).toISOString(), account: 'Seller#1234',
+        mods: [{ kind: 'explicit', text: 'Adds 14 to 25 Fire Damage' }, { kind: 'explicit', text: '+2 to Level of all Melee Skills' }, { kind: 'explicit', text: '+40 to maximum Life' }] },
       { amount: 50, currency: 'exalted', indexed: new Date(Date.now() - 7200e3).toISOString(), account: 'Trader#99' },
       { amount: 1, currency: 'divine', indexed: new Date(Date.now() - 86400e3).toISOString(), account: 'Exile#7' },
     ],
@@ -129,7 +130,8 @@ const sigil: PriceResult = {
   trade: {
     total: 6, url: 'https://www.pathofexile.com/trade2/search/poe2/Conquerors%20of%20Wraeclast',
     listings: [
-      { amount: 1, currency: 'divine', indexed: new Date(Date.now() - 3600e3).toISOString(), account: 'Seller#1234' },
+      { amount: 1, currency: 'divine', indexed: new Date(Date.now() - 3600e3).toISOString(), account: 'Seller#1234',
+        mods: [{ kind: 'implicit', text: '+12 to Dexterity' }, { kind: 'explicit', text: '+70 to maximum Life' }, { kind: 'explicit', text: '+1.1 metres to Dodge Roll distance' }, { kind: 'explicit', text: '+30% to Cold Resistance' }] },
       { amount: 2, currency: 'divine', indexed: new Date(Date.now() - 7200e3).toISOString(), account: 'Trader#99' },
     ],
   },
