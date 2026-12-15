@@ -666,7 +666,7 @@ mod tests {
         let h = vec!["a".repeat(64)];
         assert!(listing_request_ok(id, &h));
         assert!(!listing_request_ok("x/../y", &h) && !listing_request_ok(id, &["a,b".into()]));
-        assert!(!listing_request_ok(id, &["a".to_string(); 11]));
+        assert!(!listing_request_ok(id, &vec!["a".to_string(); 11]));
         assert_eq!(urlencode("HC Conquerors"), "HC%20Conquerors");
         assert_eq!(parse_rules("5:10:60,15:60:300"), vec![(5, 10), (15, 60)]);
     }
