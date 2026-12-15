@@ -107,7 +107,7 @@
   const customise = () => saveTiers([...tiers, ...tiers.filter((t) => t.cat === '').map((t) => ({ ...t, cat: section }))]);
   const useGeneral = () => saveTiers(tiers.filter((t) => t.cat !== section));
   /** Every group a profile can price: each poe.ninja category plus gold (by pile size) and chance bases. */
-  const allGroups = $derived([...cats.map((c) => ({ type: c.type, label: c.label })), { type: 'Gold', label: 'Gold piles' }, { type: 'ChanceBases', label: 'Chance bases' }]);
+  const allGroups = $derived([...cats.map((c) => ({ type: c.type, label: c.label })), { type: 'Gold', label: 'Gold piles' }, { type: 'ChanceBases', label: 'Chance bases' }, { type: 'CraftingBases', label: 'Crafting bases (white, item level 75+)' }]);
   const toggleCat = (type: string) =>
     saveProfile({ skip: prof.skip.includes(type) ? prof.skip.filter((t) => t !== type) : [...prof.skip, type] });
   const toggleFile = (f: string) =>

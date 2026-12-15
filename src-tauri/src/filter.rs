@@ -18,6 +18,11 @@ const MIN_LISTINGS: u32 = 5;
 const GOLD_PILES: [u32; 3] = [0, 2000, 5000];
 /// A white (normal) base is worth chancing when its most valuable unique reaches this many Divine.
 const CHANCE_DIV: f64 = 1.0;
+/// The top base of each gear slot, from game data (`scripts/crafting-bases.mjs`): white ones at a high item level
+/// are what crafters look for. Not priced (poe.ninja has no base prices in PoE2), only marked.
+const CRAFTING_BASES: &str = include_str!("crafting-bases.txt");
+/// Item level for the best mod tiers, and a quieter look for the level below it.
+const CRAFT_ILVL: [(u32, &str); 2] = [(82, "82+"), (75, "75-81")];
 /// What a bottom (0) tier catches when poe.ninja has no usable price: class names as the game's own filters use them.
 const ANY_CURRENCY: &str = "\"Stackable Currency\" \"Omen\" \"Augment\" \"Incubators\" \"Map Fragments\" \"Tablet\" \"Wombgifts\" \"Pinnacle Keys\" \"Vault Keys\" \"Expedition Logbook\"";
 /// The game rejects a filter with any other beam/icon colour or icon shape.
@@ -316,6 +321,34 @@ pub fn build(
             style(&green, None)
         );
     }
+    let crafting: Vec<String> = CRAFTING_BASES
+        .lines()
+        .filter(|l| !l.is_empty() && !l.starts_with('#'))
+        .map(str::to_string)
+        .collect();
+    if on("CraftingBases") && !crafting.is_empty() {
+        for (k, (ilvl, what)) in CRAFT_ILVL.iter().enumerate() {
+            let look = Tier {
+                font: if k == 0 { 40 } else { 34 },
+                text: [255, 255, 255, 255],
+                border: if k == 0 {
+                    [100, 180, 255, 255]
+                } else {
+                    [70, 110, 160, 255]
+                },
+                bg: [15, 30, 60, 255],
+                icon_size: if k == 0 { 2 } else { -1 },
+                icon_color: "Blue".into(),
+                icon_shape: "Diamond".into(),
+                ..Default::default()
+            };
+            out += &format!(
+                "Show # ExileKit crafting base, item level {what}: the top base of its slot\n\tRarity Normal\n\tCorrupted False\n\tMirrored False\n\tItemLevel >= {ilvl}\n\tBaseType == {}\n{}\n",
+                quoted(crafting.iter()),
+                style(&look, None)
+            );
+        }
+    }
     if let Some(b) = bottom {
         let (l, look) = (label(&tiers[b]), style(&tiers[b], None));
         for (what, rule) in [
@@ -610,6 +643,14 @@ mod tests {
         assert!(
             c < any && !f[c..any].contains("Viper Cap") && !f[c..any].contains("Grand Regalia")
         );
+        // Crafting bases from game data: white, 82+ first (the 75+ block comes after it), exact base names.
+        let c82 = f.find("crafting base, item level 82+").unwrap();
+        let c75 = f.find("crafting base, item level 75-81").unwrap();
+        assert!(
+            c82 < c75
+                && f[c82..].contains("ItemLevel >= 82")
+                && f[c82..c75].contains("\"Warlord Cuirass\"")
+        );
         // Without a bottom tier: no catch-alls, and the smallest gold piles keep the source's look.
         let f = build(
             &snap(),
@@ -623,7 +664,7 @@ mod tests {
             !f.contains("any other") && !f.contains("pile of 0+") && f.contains("pile of 2000+")
         );
         // Gold and chance bases are groups like any category: ticked off, they write nothing.
-        let off = ["Gold".to_string(), "ChanceBases".to_string()];
+        let off = ["Gold", "ChanceBases", "CraftingBases"].map(String::from);
         let mut s = snap();
         s.categories[2]
             .items

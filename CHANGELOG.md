@@ -5,6 +5,9 @@ All notable changes to ExileKit. Format: [Keep a Changelog](https://keepachangel
 ## [Unreleased]
 
 ### Added
+- Loot filter marks white crafting bases: the top base of each gear slot (from game data) at item level 82+, and more
+  quietly at 75-81. poe.ninja has no base prices for PoE2, so they're highlighted, not priced. Toggle "Crafting bases"
+  in the General groups.
 - Loot filter: every profile now covers every item out of the box. A tier from 0 ("Everything else") gives every
   currency, unique and gem an ExileKit look, including cheap ones and those poe.ninja has no reliable price for. Existing
   profiles get it once; delete it to let cheap items keep your own filter's look ("+ Cover every item" adds it back).
