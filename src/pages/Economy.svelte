@@ -93,7 +93,7 @@
               <th class="num" onclick={() => by('value')}>Price{arrow('value')}</th>
               <th class="num" onclick={() => by('ch24')}>24 h{arrow('ch24')}</th>
               <th class="num" onclick={() => by('change')}>7 d{arrow('change')}</th>
-              <th>Trend</th>
+              <th class="trend">Trend</th>
               <th class="num" onclick={() => by('volume')}>Volume / listed{arrow('volume')}</th>
               <th></th>
             </tr>
@@ -105,7 +105,7 @@
                 <td class="num"><b class="gold">{money(r.item.value)}</b><div class="faint small">{moneyAlt(r.item.value)}</div></td>
                 <td class="num" class:up={(r.ch24 ?? 0) > 0} class:down={(r.ch24 ?? 0) < 0}>{pct(r.ch24)}</td>
                 <td class="num" class:up={(r.item.change ?? 0) > 0} class:down={(r.item.change ?? 0) < 0}>{pct(r.item.change)}</td>
-                <td><Spark values={r.item.spark} /></td>
+                <td class="trend"><Spark values={r.item.spark} /></td>
                 <td class="num muted">{r.item.volume != null ? money(r.item.volume) : (r.item.listings ?? '—')}</td>
                 <td><button class="ghost sm icon" aria-label="Watch" onclick={(e) => { e.stopPropagation(); toggleWatch(r.key); }}>{watch.includes(r.key) ? '★' : '☆'}</button></td>
               </tr>
@@ -147,6 +147,11 @@
 <style>
   .eco { display: flex; height: 100%; min-height: 0; position: relative; }
   td { white-space: nowrap; }
+  /* Narrow (the portrait screen, the menu open): item names wrap, and below 640px the sparkline column goes,
+     so the table never scrolls sideways. */
+  td:first-child { white-space: normal; min-width: 140px; }
+  .table { container-type: inline-size; }
+  @container (max-width: 640px) { .trend { display: none; } }
   aside { width: 190px; border-right: 1px solid var(--line); overflow: auto; padding: var(--space-3) var(--space-2); display: flex; flex-direction: column; gap: 2px; }
   .group { font: 600 11px Inter; text-transform: uppercase; letter-spacing: 0.08em; color: var(--faint); margin: 12px 8px 4px; }
   .cat { height: 30px; width: 100%; justify-content: space-between; background: transparent; border-color: transparent; color: var(--muted); font-size: 13px; }
