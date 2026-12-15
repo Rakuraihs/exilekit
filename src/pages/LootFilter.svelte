@@ -336,7 +336,7 @@
                   </select>
                 </label>
                 {#if t.beam}<label class="check"><input type="checkbox" checked={t.beam_temp} onchange={(e) => set(i, { beam_temp: e.currentTarget.checked })} /> only on drop</label>{/if}
-                <label class="row nowrap">Map icon
+                <label class="row wrap icon-pick">Map icon
                   <select value={t.icon_size} onchange={(e) => set(i, { icon_size: +e.currentTarget.value })}>
                     <option value={-1}>None</option><option value={0}>Large</option><option value={1}>Medium</option><option value={2}>Small</option>
                   </select>
@@ -399,6 +399,9 @@
   .range { color: var(--gold2); font-weight: 600; font-size: 13px; }
   .beam { display: inline-block; width: 6px; height: 16px; margin-right: 6px; vertical-align: middle; border-radius: 3px; }
   .edit { display: flex; flex-direction: column; gap: var(--space-3); min-width: 0; }
+  /* A narrow tier card wraps its controls instead of pushing them past its edge. */
+  .edit select { max-width: 100%; }
+  .icon-pick { min-width: 0; max-width: 100%; }
   .name { font-weight: 600; width: 170px; }
   .items .list { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 4px; }
   .button-like { cursor: pointer; border: 1px solid var(--line2); border-radius: 6px; padding: 3px 9px; font-size: 12.5px; }

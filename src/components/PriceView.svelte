@@ -241,7 +241,7 @@
           {@const d = listingDiv[i]}
           <div class="lrow">
             <b class="gold">{num(l.amount)} {l.currency}</b>
-            {#if d != null && unitOf(d, mode) !== l.currency}<span class="faint" data-tip={alt(d, rates, mode)}>({show(d)})</span>{/if}
+            {#if d != null && unitOf(d, mode, rates) !== l.currency}<span class="faint" data-tip={alt(d, rates, mode)}>({show(d)})</span>{/if}
             <span class="grow"></span>
             <span class="faint">{l.account ?? ''}</span>
             <span class="muted">{ago(l.indexed)}</span>
