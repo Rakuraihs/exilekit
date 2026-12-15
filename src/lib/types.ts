@@ -23,7 +23,7 @@ export interface SearchSpec {
   pdps_min: number | null; use_pdps: boolean; edps_min: number | null; use_edps: boolean; corrupted: boolean | null;
   stats: StatFilter[]; unmatched: string[]; sort_desc?: boolean;
 }
-export interface Listing { amount: number; currency: string; indexed: string | null; account: string | null; mods?: { kind: string; text: string; tier?: string | null }[] }
+export interface Listing { amount: number; currency: string; indexed: string | null; account: string | null; mods?: { kind: string; text: string; tier?: string | null }[]; id?: string; instant?: boolean; whisper?: string | null }
 export interface TradeResult { total: number; listings: Listing[]; url: string; query_id?: string; rest?: string[] }
 export interface NinjaHit { key: string; category: string; item: EconItem; change24: number | null }
 export interface PriceResult {

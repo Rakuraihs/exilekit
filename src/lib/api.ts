@@ -41,6 +41,7 @@ export const api = {
   priceText: (text: string) => call<PriceResult>('price_text', { text }),
   tradeSearch: (spec: SearchSpec) => call<TradeResult>('trade_search', { spec }),
   tradeMore: (queryId: string, hashes: string[]) => call<Listing[]>('trade_more', { queryId, hashes }),
+  copyText: (text: string) => call<void>('copy_text', { text }),
   recent: () => call<PriceResult[]>('recent_checks'),
   openUrl: (url: string) => (inApp ? call<void>('open_url', { url }) : Promise.resolve(void window.open(url, '_blank'))),
   hidePopup: () => call<void>('hide_popup'),

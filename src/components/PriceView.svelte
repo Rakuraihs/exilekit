@@ -27,21 +27,35 @@
   /** The hovered listing and where its compare panel goes: over the half of the window away from the pointer. */
   let peek = $state<{ i: number; style: string } | null>(null);
   let root = $state<HTMLElement>();
-  /** A clicked listing stays open in the side panel, to compare at leisure; hover only peeks. */
-  let pinned = $state<number | null>(null);
+  /** Clicked listings stay open in the side panel, newest first, to compare at leisure; hover only peeks. */
+  let pinned = $state<number[]>([]);
   $effect(() => {
-    const open = pinned != null;
+    const open = pinned.length > 0;
     untrack(() => onpin?.(open));
   });
   let sideEl = $state<HTMLElement>();
   const pin = (i: number) => {
-    pinned = pinned === i ? null : i;
+    const was = pinned.includes(i);
+    pinned = was ? pinned.filter((p) => p !== i) : [i, ...pinned];
     peek = null;
     // Narrow: the panel sits under the listings, so bring it into view. Checked after the popup has had time
     // to widen for it (then it sits beside the listings and nothing should scroll).
-    if (pinned != null)
+    if (!was)
       setTimeout(() => sideEl && getComputedStyle(sideEl).position !== 'sticky' && sideEl.scrollIntoView({ block: 'nearest', behavior: 'smooth' }), 300);
   };
+  const unpin = (i: number) => (pinned = pinned.filter((p) => p !== i));
+
+  /** Per listing: what its Copy whisper button last did. */
+  let act = $state<Record<string, { ok: boolean; text: string }>>({});
+  async function copyWhisper(l: Listing) {
+    if (!l.whisper || !l.id) return;
+    try {
+      await api.copyText(l.whisper);
+      act[l.id] = { ok: true, text: 'Whisper copied: paste it in game chat' };
+    } catch {
+      act[l.id] = { ok: false, text: 'Could not copy the whisper' };
+    }
+  }
   let loadingMore = $state(false);
   /** The next 10 listings of the same search (one fetch request, only on click: the trade site rate-limits). */
   async function more() {
@@ -112,7 +126,7 @@
     alertAdded = false;
     fc = null;
     peek = null;
-    pinned = null;
+    pinned = [];
     tradeDesc = false;
     const h = result.ninja[0];
     if (h) {
@@ -131,7 +145,7 @@
     searching = true;
     tradeError = null;
     peek = null;
-    pinned = null;
+    pinned = [];
     try {
       const desc = !!spec.sort_desc;
       trade = await api.tradeSearch($state.snapshot(spec));
@@ -162,7 +176,7 @@
 </script>
 
 <div class="pv-host">
-<div class="pv-wrap" class:pinned={pinned != null && trade?.listings[pinned]}>
+<div class="pv-wrap" class:pinned={pinned.length > 0}>
 <div class="pv fade-in" class:compact bind:this={root}>
   <div class="head">
     <div class="grow">
@@ -296,9 +310,9 @@
         {#each trade.listings as l, i (i)}
           {@const d = listingDiv[i]}
           <!-- Hover or focus a listing: its mods against this item, in a panel that stays clear of the pointer. -->
-          <button type="button" class="lrow" class:peeked={peek?.i === i || pinned === i} disabled={!l.mods?.length} aria-pressed={pinned === i}
-            onmouseenter={(e) => l.mods?.length && pinned !== i && peekAt(i, e)} onmouseleave={() => (peek = null)}
-            onfocus={(e) => peekAt(i, e)} onblur={() => (peek = null)} onclick={() => pin(i)} title="Click to keep it open beside the price check">
+          <button type="button" class="lrow" class:peeked={peek?.i === i || pinned.includes(i)} aria-pressed={pinned.includes(i)}
+            onmouseenter={(e) => l.mods?.length && !pinned.includes(i) && peekAt(i, e)} onmouseleave={() => (peek = null)}
+            onfocus={(e) => peekAt(i, e)} onblur={() => (peek = null)} onclick={() => pin(i)} title="Click to pin it beside the price check (pin several to compare)">
             <b class="gold">{num(l.amount)} {l.currency}</b>
             {#if d != null && unitOf(d, mode, rates) !== l.currency}<span class="faint" data-tip={alt(d, rates, mode)}>({show(d)})</span>{/if}
             <span class="grow"></span>
@@ -309,7 +323,12 @@
         {#if trade.rest?.length}<button class="sm more" onclick={more} disabled={loadingMore}>{loadingMore ? 'Loading…' : `Show 10 more (${trade.rest.length} left)`}</button>{/if}
       </div>
       {#if peek && trade.listings[peek.i]?.mods?.length}
-        <div class="peek panel" style={peek.style} role="tooltip">{@render vsList(trade.listings[peek.i])}</div>
+        {@const l = trade.listings[peek.i]}
+        <div class="peek panel" style={peek.style} role="tooltip">
+          <div class="row"><b class="gold grow">{num(l.amount)} {l.currency}</b><span class="faint">{l.account ?? ''}</span></div>
+          <div class="faint">This listing's mods · ▲▼ against the item you checked · click to pin</div>
+          {@render vsList(l)}
+        </div>
       {/if}
     </div>
   {/if}
@@ -345,10 +364,28 @@
     </div>
   {/if}
 </div>
-{#if pinned != null && trade?.listings[pinned]}
-  <aside class="side panel fade-in" aria-label="Listing compared with your item" bind:this={sideEl}>
-    <button class="ghost sm close" aria-label="Close the compare panel" onclick={() => (pinned = null)}>✕</button>
-    {@render vsList(trade.listings[pinned])}
+{#if pinned.length && trade}
+  <aside class="side fade-in" aria-label="Pinned listings compared with your item" bind:this={sideEl}>
+    <div class="row side-head"><b class="grow">Pinned ({pinned.length})</b><span class="faint">▲▼ vs your item</span>
+      {#if pinned.length > 1}<button class="ghost sm" onclick={() => (pinned = [])}>Clear all</button>{/if}</div>
+    {#each pinned as i (i)}
+      {@const l = trade.listings[i]}
+      {#if l}
+        <section class="pcard panel">
+          <div class="row"><b class="gold grow">{num(l.amount)} {l.currency}</b><span class="faint acct">{l.account ?? ''}</span>
+            <button class="ghost sm icon" aria-label="Unpin this listing" title="Unpin" onclick={() => unpin(i)}>✕</button></div>
+          <div class="row wrap">
+            {#if l.instant}<button class="primary sm" onclick={() => trade && api.openUrl(trade.url)} title="Opens this search on pathofexile.com: click Travel to hideout on this listing there ({l.account ?? 'seller'}, {num(l.amount)} {l.currency})">Travel on trade site ↗</button>{/if}
+            {#if l.whisper}<button class="sm" class:ghost={l.instant} onclick={() => copyWhisper(l)} title="Copies the seller whisper to paste in game chat">Copy whisper</button>{/if}
+          </div>
+          {#if l.id && act[l.id]}
+            {@const a = act[l.id]}
+            <div class={a.ok ? 'note up' : 'note error'}>{a.text}</div>
+          {/if}
+          {@render vsList(l)}
+        </section>
+      {/if}
+    {/each}
   </aside>
 {/if}
 </div>
@@ -356,8 +393,6 @@
 
 {#snippet vsList(l: Listing)}
   {@const vs = modsVs((l.mods ?? []).map((m) => m.text), it)}
-  <div class="row"><b class="gold grow">{num(l.amount)} {l.currency}</b><span class="faint">{l.account ?? ''}</span></div>
-  <div class="faint">This listing's mods · ▲▼ against the item you checked</div>
   {#each vs.rows as r, k (k)}
     {@const kind = l.mods![k].kind}
     <div class="drow"><span class="grow">{#if kindLabel[kind]}<span class="kind">{kindLabel[kind]}</span>{/if}{r.text}</span>
@@ -438,13 +473,15 @@
   .pv-host { container-type: inline-size; }
   .pv-wrap { display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px; align-items: start; }
   .pv-wrap.pinned { grid-template-columns: minmax(0, 1fr) min(360px, 45%); }
-  .side { position: sticky; top: 0; max-height: calc(100vh - 70px); overflow: auto; display: flex; flex-direction: column; gap: 4px; font-size: 13px; color: #b9b2ff; }
-  .side .close { position: absolute; top: 6px; right: 6px; }
+  .side { position: sticky; top: 0; max-height: calc(100vh - 70px); overflow: auto; display: flex; flex-direction: column; gap: 8px; font-size: 13px; }
+  .side-head { flex-wrap: wrap; color: var(--text); }
+  .pcard { display: flex; flex-direction: column; gap: 4px; color: #b9b2ff; padding: 10px; }
+  .pcard .acct { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .pcard .note { font-size: 12px; display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
   @container (max-width: 720px) {
     .pv-wrap.pinned { grid-template-columns: minmax(0, 1fr); }
-    .side { position: relative; max-height: none; } /* relative: anchors its close button */
+    .side { position: static; max-height: none; }
   }
-  .side > :global(.row:first-of-type) { padding-right: 28px; }
   .listings.scroll { max-height: 360px; overflow-y: auto; }
   .more { margin-top: 6px; align-self: center; }
   .peek { position: fixed; z-index: 50; overflow: auto; display: flex; flex-direction: column; gap: 4px; font-size: 13px; color: #b9b2ff; box-shadow: 0 12px 32px #000a; background: var(--bg); }

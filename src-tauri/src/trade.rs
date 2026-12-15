@@ -59,6 +59,15 @@ pub struct Listing {
     /// The listed item's mod lines (implicit, augment, explicit...), cleaned like a copied item's.
     #[serde(default)]
     pub mods: Vec<ListingMod>,
+    /// The trade site's id for this listing.
+    #[serde(default)]
+    pub id: String,
+    /// Instant buyout (the seller's hideout sells it; the trade site charges a gold fee): travel there from the trade site.
+    #[serde(default)]
+    pub instant: bool,
+    /// The message to whisper the seller, for listings that are not instant buyout.
+    #[serde(default)]
+    pub whisper: Option<String>,
 }
 
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
@@ -532,6 +541,9 @@ impl Trade {
                     indexed: l["indexed"].as_str().map(str::to_string),
                     account: l["account"]["name"].as_str().map(str::to_string),
                     mods: listing_mods(&r["item"]),
+                    id: r["id"].as_str().unwrap_or_default().to_string(),
+                    instant: !l["fee"].is_null(),
+                    whisper: l["whisper"].as_str().map(str::to_string),
                 })
             })
             .collect())
