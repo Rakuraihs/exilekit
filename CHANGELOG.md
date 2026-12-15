@@ -11,8 +11,9 @@ All notable changes to ExileKit. Format: [Keep a Changelog](https://keepachangel
   watchlist).
 
 ### Changed
-- Price Checker, Economy, Market Movers and the title bar fit narrow windows and large text sizes: the price check
-  stacks into one column, Economy hides the trend and volume columns, and the Movers lists stack.
+- Price Checker, Economy, Market Movers, Trade Links and the title bar fit narrow windows and large text sizes: the
+  price check stacks into one column, Economy hides the trend and volume columns, the Movers lists stack, and page
+  titles no longer get squeezed by the text beside them.
 
 ## [0.2.5] - 2026-12-14
 
