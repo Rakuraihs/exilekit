@@ -86,9 +86,14 @@ fn ladder(tiers: &[Tier], ord: &[usize], cat: &str) -> Vec<usize> {
 
 /// Items per tier (same order as `tiers`), most valuable first. Each item goes to the highest tier of its
 /// category's ladder that it reaches; items below every tier are left out, so the user's own filter keeps them.
+/// With a bottom tier (General from 0) thinly traded items are priced too: otherwise the catch-alls would give a
+/// rare chase item the quiet bottom look over the source filter's loud rule.
 pub fn groups(snap: &Snapshot, tiers: &[Tier], skip: &[String]) -> Vec<Vec<Entry>> {
     let rate = snap.rates.exalted;
     let ord = order(tiers, rate);
+    let cover = ord
+        .iter()
+        .any(|&i| tiers[i].cat.is_empty() && tiers[i].floor_ex(rate) <= 0.0);
     let gem = regex::Regex::new(r"^(Uncut \w+ Gem) \(Level (\d+)\)$").unwrap();
     let mut out = vec![Vec::new(); tiers.len()];
     for c in snap
@@ -114,18 +119,16 @@ pub fn groups(snap: &Snapshot, tiers: &[Tier], skip: &[String]) -> Vec<Vec<Entry
                 cat_type: c.kind_type.clone(),
             };
             if c.kind == "stash" {
-                if let Some(b) = i
-                    .base
-                    .as_ref()
-                    .filter(|b| i.listings.unwrap_or(0) >= MIN_LISTINGS && !b.contains('"'))
-                {
+                if let Some(b) = i.base.as_ref().filter(|b| {
+                    (cover || i.listings.unwrap_or(0) >= MIN_LISTINGS) && !b.contains('"')
+                }) {
                     if uniques.get(b).is_none_or(|e| e.ex < ex) {
                         uniques.insert(b.clone(), entry(b.clone(), "unique", None));
                     }
                 }
                 continue;
             }
-            if i.volume.unwrap_or(0.0) < MIN_VOLUME_DIV {
+            if !cover && i.volume.unwrap_or(0.0) < MIN_VOLUME_DIV {
                 continue;
             }
             let e = match gem.captures(&i.name) {
@@ -569,7 +572,11 @@ mod tests {
             &crate::settings::default_shapes(),
         );
         let src = f.find("Show # mine").unwrap();
-        // Priced items under every other tier land in the bottom tier; thin prices fall to the catch-alls.
+        // Priced items under every other tier land in the bottom tier; thinly traded ones are priced too (Regal Shard
+        // 1 div, Rare Find 5 div), so the catch-alls never give them the quiet look.
+        let dv = f.find("ExileKit Divine+").unwrap();
+        let big = f.find("ExileKit Big").unwrap();
+        assert!(f[dv..].contains("\"Regal Shard\"") && f[big..dv].contains("\"Grand Regalia\""));
         assert!(f.contains(
             "ExileKit Everything else (>= 0 ex): Currency\n\tBaseType == \"Orb of Alchemy\""
         ));
