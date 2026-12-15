@@ -67,6 +67,9 @@ pub struct Settings {
     pub popup_mode: String,
     pub popup_pos: Option<(i32, i32)>,
     pub restore_clipboard: bool,
+    /// Copy with Ctrl+Alt+C (roll ranges and mod tiers) instead of Ctrl+C. Off by default: the game pins the
+    /// hovered item's tooltip open when it sees Alt.
+    pub advanced_copy: bool,
     pub hotkeys_only_in_game: bool,
     pub close_to_tray: bool,
     pub watch: Vec<String>,
@@ -390,6 +393,7 @@ impl Default for Settings {
             popup_mode: "cursor".into(),
             popup_pos: None,
             restore_clipboard: true,
+            advanced_copy: false,
             hotkeys_only_in_game: true,
             close_to_tray: true,
             watch: Vec::new(),

@@ -34,7 +34,7 @@ export interface SavedSearch { id: string; name: string; url: string }
 export interface Alert { id: string; key: string; name: string; rule: 'above' | 'below' | 'rise' | 'drop'; value: number; enabled: boolean; last_fired: number | null }
 export interface Settings {
   league: string; hotkeys: Record<string, string>; trade_status: string; stat_min_pct: number; popup_mode: 'cursor' | 'fixed';
-  popup_pos: [number, number] | null; restore_clipboard: boolean; hotkeys_only_in_game: boolean; close_to_tray: boolean;
+  popup_pos: [number, number] | null; restore_clipboard: boolean; advanced_copy: boolean; hotkeys_only_in_game: boolean; close_to_tray: boolean;
   watch: string[]; alerts: Alert[]; saved_searches: SavedSearch[]; currency_display: string;
   filter_auto: boolean; filter_profiles: FilterProfile[]; ui_scale: number; waystone_bad: string[]; my_items: Record<string, Item[]>;
   whisper_alerts: boolean; whisper_pos: [number, number] | null;

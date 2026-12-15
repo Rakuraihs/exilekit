@@ -50,17 +50,19 @@ mod win {
         }
     }
 
-    /// Ctrl+Alt+C: PoE2's advanced item copy (adds mod tiers and affix names).
-    pub fn send_copy() {
+    /// Ctrl+C, or with `advanced` Ctrl+Alt+C: PoE2's advanced item copy (adds roll ranges, mod tiers and affix
+    /// names). The game also pins the hovered item's tooltip open when it sees Alt, so that is opt-in.
+    pub fn send_copy(advanced: bool) {
         const VK_C: u16 = 0x43;
-        let seq = [
-            key(VK_CONTROL, false),
-            key(VK_MENU, false),
-            key(VK_C, false),
-            key(VK_C, true),
-            key(VK_MENU, true),
-            key(VK_CONTROL, true),
-        ];
+        let mut seq = vec![key(VK_CONTROL, false)];
+        if advanced {
+            seq.push(key(VK_MENU, false));
+        }
+        seq.extend([key(VK_C, false), key(VK_C, true)]);
+        if advanced {
+            seq.push(key(VK_MENU, true));
+        }
+        seq.push(key(VK_CONTROL, true));
         unsafe {
             SendInput(
                 seq.len() as u32,
@@ -79,7 +81,7 @@ mod win {
     pub fn cursor() -> (i32, i32) {
         (0, 0)
     }
-    pub fn send_copy() {}
+    pub fn send_copy(_advanced: bool) {}
 }
 
 pub use win::{cursor, foreground, send_copy};
