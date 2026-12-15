@@ -4,6 +4,8 @@ All notable changes to ExileKit. Format: [Keep a Changelog](https://keepachangel
 
 ## [Unreleased]
 
+## [0.3.0] - 2026-12-15
+
 ### Added
 - Click trade listings to pin them in a side panel next to the price check (the popup widens for it), several at once,
   each with its own ✕; hover still shows a quick look. "Show 10 more" loads further listings, and the list scrolls
