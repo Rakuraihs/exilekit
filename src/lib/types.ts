@@ -44,7 +44,7 @@ export interface Series { times: number[]; values: (number | null)[] }
 export interface UpdateInfo { current: string; latest: string; newer: boolean; url: string; notes: string }
 export interface FilterInfo {
   dir: string | null; files: string[]; status: { at: number; written: string[]; errors: string[] } | null;
-  colors: string[]; shapes: string[]; sounds: string[];
+  colors: string[]; shapes: string[]; sounds: string[]; rejected: string | null;
 }
 export interface FilterProfile { name: string; sources: string[]; tiers: Tier[]; skip: string[]; shapes: Record<string, string> }
 export type Rgba = [number, number, number, number];

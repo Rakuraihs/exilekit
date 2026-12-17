@@ -207,6 +207,9 @@
         <label class="check"><input type="checkbox" checked={s.filter_auto} disabled={!anySources} onchange={(e) => saveSettings({ filter_auto: e.currentTarget.checked })} /> Rebuild all when prices update (hourly)</label>
         <button class="primary" disabled={!anySources} onclick={buildNow}>Build all now</button>
       </div>
+      {#if info.rejected}
+        <p class="error" role="alert">⚠ The last time Path of Exile 2 loaded “{info.rejected.replace(/\.filter$/, '')}” it failed, so it shows loot unfiltered. Usually a game patch renamed item bases your source filter still uses. Update your source filter (e.g. re-download it from FilterBlade), then Build all now and press reload next to the filter in game.</p>
+      {/if}
       <div class="row wrap">
         <input class="pname" value={prof.name} aria-label="Profile name" onchange={(e) => saveProfile({ name: e.currentTarget.value.trim() || prof.name })} />
         <span class="muted grow">Tick the filters this profile builds. Each profile has its own tiers below.</span>

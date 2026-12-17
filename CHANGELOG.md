@@ -4,6 +4,19 @@ All notable changes to ExileKit. Format: [Keep a Changelog](https://keepachangel
 
 ## [Unreleased]
 
+## [0.3.2] - 2026-12-17
+
+### Fixed
+- Loot filter: after the 17 Dec game patch renamed some item bases (e.g. Crimson Copper), the ExileKit copy still
+  listed the old names from the price data, so the game rejected the whole filter and showed loot unfiltered, even
+  with a freshly downloaded source filter. ExileKit now leaves out any base the trade site no longer knows.
+
+### Added
+- Loot filter: a warning when Path of Exile 2 could not load your ExileKit filter (the game then shows loot
+  unfiltered). This usually follows a game patch that renamed item bases your source filter still uses: update the
+  source filter (e.g. re-download it from FilterBlade), then Build all now and reload it in game. ExileKit only reads
+  the game's settings file to tell.
+
 ## [0.3.1] - 2026-12-17
 
 ### Fixed

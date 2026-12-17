@@ -5,7 +5,7 @@
 use crate::econ::Snapshot;
 use crate::settings::Tier;
 use serde::Serialize;
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::{BTreeMap, BTreeSet, HashSet};
 use std::path::{Path, PathBuf};
 
 pub const SUFFIX: &str = " (ExileKit)";
@@ -211,7 +211,9 @@ fn label(t: &Tier) -> String {
     format!("{} (>= {} {})", n.trim(), t.min, t.unit)
 }
 
-/// The ExileKit rules followed by the source filter.
+/// The ExileKit rules followed by the source filter. `known`: the base types the game knows today (the trade
+/// site's list); a base outside it is left out, because one unknown BaseType makes the game reject the whole
+/// filter (a patch that renames bases before poe.ninja catches up).
 pub fn build(
     snap: &Snapshot,
     source: &str,
@@ -219,8 +221,13 @@ pub fn build(
     tiers: &[Tier],
     skip: &[String],
     shapes: &BTreeMap<String, String>,
+    known: Option<&HashSet<String>>,
 ) -> String {
-    let g = groups(snap, tiers, skip);
+    let ok = |b: &str| known.is_none_or(|k| k.contains(b));
+    let mut g = groups(snap, tiers, skip);
+    for v in &mut g {
+        v.retain(|e| ok(&e.base));
+    }
     let rate = snap.rates.exalted;
     let ord = order(tiers, rate);
     // The General ladder from its cheapest tier up; a tier from 0 is the bottom tier that covers every item.
@@ -302,7 +309,7 @@ pub fn build(
         .flat_map(|c| &c.items)
         .filter(|i| i.value >= CHANCE_DIV && i.listings.unwrap_or(0) >= MIN_LISTINGS)
         .filter_map(|i| i.base.as_ref())
-        .filter(|b| !b.contains('"'))
+        .filter(|b| !b.contains('"') && ok(b))
         .collect();
     if !chance.is_empty() && on("ChanceBases") {
         let green = Tier {
@@ -323,7 +330,7 @@ pub fn build(
     }
     let crafting: Vec<String> = CRAFTING_BASES
         .lines()
-        .filter(|l| !l.is_empty() && !l.starts_with('#'))
+        .filter(|l| !l.is_empty() && !l.starts_with('#') && ok(l))
         .map(str::to_string)
         .collect();
     if on("CraftingBases") && !crafting.is_empty() {
@@ -432,6 +439,7 @@ pub fn write(
     tiers: &[Tier],
     skip: &[String],
     shapes: &BTreeMap<String, String>,
+    known: Option<&HashSet<String>>,
 ) -> Result<PathBuf, String> {
     let out = output_path(source)?;
     let text = std::fs::read_to_string(source)
@@ -440,7 +448,7 @@ pub fn write(
         .file_name()
         .and_then(|n| n.to_str())
         .unwrap_or_default();
-    let new = build(snap, &text, name, tiers, skip, shapes);
+    let new = build(snap, &text, name, tiers, skip, shapes, known);
     if std::fs::read_to_string(&out).is_ok_and(|old| old == new) {
         return Ok(out);
     }
@@ -481,10 +489,53 @@ pub fn list(dir: &Path) -> Vec<String> {
     v
 }
 
+/// The ExileKit filter the game last failed to load, read from its `poe2_production_Config.ini` in `dir`
+/// (read only; the game's files are never written).
+pub fn rejected(dir: &Path) -> Option<String> {
+    let ini = std::fs::read(dir.join("poe2_production_Config.ini")).ok()?;
+    rejected_in(&String::from_utf8_lossy(&ini))
+}
+
+/// The game writes `item_filter=<file>` and `item_filter_loaded_successfully=<file or None>`; a picked
+/// ExileKit filter that isn't the loaded one was rejected (usually item bases a game patch renamed).
+fn rejected_in(ini: &str) -> Option<String> {
+    let get = |key: &str| {
+        ini.lines()
+            .find_map(|l| {
+                l.trim_start_matches('\u{feff}')
+                    .trim()
+                    .strip_prefix(key)?
+                    .strip_prefix('=')
+            })
+            .map(|v| v.trim().trim_end_matches(".filter"))
+    };
+    let picked = get("item_filter")?;
+    (picked.ends_with(SUFFIX) && get("item_filter_loaded_successfully") != Some(picked))
+        .then(|| format!("{picked}.filter"))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
     use crate::econ::{Category, EconItem, Rates};
+
+    #[test]
+    fn rejected_only_when_game_failed_to_load_an_exilekit_filter() {
+        let ini = |picked: &str, loaded: &str| {
+            format!("\u{feff}item_filter={picked}\r\n[GENERAL]\r\nitem_filter_loaded_successfully={loaded}\r\n")
+        };
+        let ek = "Maps (ExileKit).filter";
+        assert_eq!(rejected_in(&ini(ek, "None")), Some(ek.into()));
+        assert_eq!(rejected_in(&ini(ek, "Other.filter")), Some(ek.into()));
+        assert_eq!(rejected_in(&ini(ek, ek)), None);
+        assert_eq!(rejected_in(&ini(ek, "Maps (ExileKit)")), None);
+        // The user's own filter failing is not ours to report; no filter picked, nothing to say.
+        assert_eq!(rejected_in(&ini("Maps.filter", "None")), None);
+        assert_eq!(
+            rejected_in("[GENERAL]\nitem_filter_sound_volume2=100\n"),
+            None
+        );
+    }
 
     #[test]
     fn game_dir_prefers_picked_then_documents() {
@@ -578,6 +629,7 @@ mod tests {
             &tiers(),
             &[],
             &crate::settings::default_shapes(),
+            None,
         );
         // 80 ex per div: Divine 80 ex and the level 20 gem 96 ex reach "Divine+" (1 div), the Viper Cap's best unique
         // 24 ex reaches "Decent" (10 ex), Chaos 4 ex reaches "Worth a look" (3 ex). Empty tiers write no block.
@@ -626,6 +678,7 @@ mod tests {
             &t,
             &[],
             &crate::settings::default_shapes(),
+            None,
         );
         let src = f.find("Show # mine").unwrap();
         // Priced items under every other tier land in the bottom tier; thinly traded ones are priced too (Regal Shard
@@ -682,6 +735,7 @@ mod tests {
             &tiers(),
             &[],
             &crate::settings::default_shapes(),
+            None,
         );
         assert!(
             !f.contains("any other") && !f.contains("pile of 0+") && f.contains("pile of 2000+")
@@ -699,12 +753,32 @@ mod tests {
             &crate::settings::default_tiers(),
             &off,
             &crate::settings::default_shapes(),
+            None,
         );
         assert!(
             !f.contains("\"Gold\"")
                 && !f.contains("Rarity Normal")
                 && f.contains("any other unique")
         );
+    }
+
+    #[test]
+    fn leaves_out_bases_the_game_no_longer_knows() {
+        // A patch renamed Chaos Orb: one unknown BaseType would make the game reject the whole filter.
+        let known: HashSet<String> = ["Divine Orb", "Viper Cap", "Uncut Skill Gem"]
+            .map(String::from)
+            .into();
+        let f = build(
+            &snap(),
+            "",
+            "Mine.filter",
+            &tiers(),
+            &[],
+            &crate::settings::default_shapes(),
+            Some(&known),
+        );
+        assert!(f.contains("\"Divine Orb\"") && f.contains("\"Viper Cap\""));
+        assert!(!f.contains("\"Chaos Orb\""));
     }
 
     /// The default ladder without its bottom tier, so cheaper items fall through.
@@ -808,7 +882,8 @@ mod tests {
         assert!(output_path(Path::new("C:/x/notes.txt")).is_err());
     }
 
-    /// Real data: EXILEKIT_SNAPSHOT=all.json EXILEKIT_FILTER=<copy of a filter> cargo test -- --ignored live_filter
+    /// Real data: EXILEKIT_SNAPSHOT=all.json EXILEKIT_FILTER=<copy of a filter> [EXILEKIT_ITEMS=<trade data/items
+    /// json>] cargo test -- --ignored live_filter
     #[test]
     #[ignore]
     fn live_filter() {
@@ -816,12 +891,24 @@ mod tests {
             &std::fs::read_to_string(std::env::var("EXILEKIT_SNAPSHOT").unwrap()).unwrap(),
         )
         .unwrap();
+        let known: Option<HashSet<String>> = std::env::var("EXILEKIT_ITEMS").ok().map(|p| {
+            let v: serde_json::Value =
+                serde_json::from_str(&std::fs::read_to_string(p).unwrap()).unwrap();
+            v["result"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .flat_map(|g| g["entries"].as_array().unwrap())
+                .filter_map(|e| e["type"].as_str().map(String::from))
+                .collect()
+        });
         let out = write(
             &snap,
             Path::new(&std::env::var("EXILEKIT_FILTER").unwrap()),
             &tiers(),
             &[],
             &crate::settings::default_shapes(),
+            known.as_ref(),
         )
         .unwrap();
         println!("{}", out.display());

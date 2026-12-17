@@ -294,22 +294,35 @@ impl Trade {
         Ok(())
     }
 
+    /// Every base type the trade site knows, fetched afresh (one request per filter build, so a patch while
+    /// ExileKit runs is picked up); the last list when the fetch fails; None when there never was one.
+    pub async fn known_bases(&self) -> Option<std::collections::HashSet<String>> {
+        if let Ok(set) = self.fetch_bases().await {
+            *self.bases.lock().unwrap() = Some(set);
+        }
+        self.bases.lock().unwrap().clone()
+    }
+
     async fn load_bases(&self) -> Result<(), String> {
         if self.bases.lock().unwrap().is_some() {
             return Ok(());
         }
+        let set = self.fetch_bases().await?;
+        *self.bases.lock().unwrap() = Some(set);
+        Ok(())
+    }
+
+    async fn fetch_bases(&self) -> Result<std::collections::HashSet<String>, String> {
         let body = self
             .send(self.client.get(format!("{API}/data/items")))
             .await?;
-        let set = body["result"]
+        Ok(body["result"]
             .as_array()
             .into_iter()
             .flatten()
             .flat_map(|g| g["entries"].as_array().into_iter().flatten())
             .filter_map(|e| e["type"].as_str().map(str::to_string))
-            .collect();
-        *self.bases.lock().unwrap() = Some(set);
-        Ok(())
+            .collect())
     }
 
     /// Build the default search for an item: matched mods at `pct`% of their roll.
