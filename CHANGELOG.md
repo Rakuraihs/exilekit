@@ -4,6 +4,17 @@ All notable changes to ExileKit. Format: [Keep a Changelog](https://keepachangel
 
 ## [Unreleased]
 
+## [0.3.3] - 2026-12-17
+
+### Added
+- Price check: the trade search now offers the item's socket count and the level of a skill the item grants
+  (e.g. "Grants Skill: Level 11 Anchor Drop") as filters. Both start unticked.
+
+### Fixed
+- Loot filter: the ExileKit copy now also leaves out base types a game patch renamed that your source filter still
+  lists (e.g. Crimson Copper in a FilterBlade filter downloaded before the 17 Dec patch), so the game loads it
+  without a fresh download. Your own filter file is still never changed.
+
 ## [0.3.2] - 2026-12-17
 
 ### Fixed

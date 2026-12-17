@@ -375,8 +375,92 @@ pub fn build(
         }
     }
     out += "# ---------------------------------------------------------------------------------------------\n\n";
-    out += source.trim_start_matches('\u{feff}');
+    let source = source.trim_start_matches('\u{feff}');
+    match known {
+        // A base the price data lists as an item but the trade site no longer knows was renamed or removed
+        // by a patch: the source filter (e.g. an older FilterBlade download) would make the game reject it all.
+        // Names the price data never had (Gold, keys) are left alone: they are real items trade doesn't list.
+        Some(k) => {
+            let priced: HashSet<&str> = snap
+                .categories
+                .iter()
+                .flat_map(|c| &c.items)
+                .flat_map(|it| std::iter::once(it.name.as_str()).chain(it.base.as_deref()))
+                .collect();
+            out += &drop_bases(source, |b| {
+                !k.contains(b) && (priced.contains(b) || RENAMED_BY_PATCH.contains(&b))
+            });
+        }
+        None => out += source,
+    }
     out
+}
+
+/// Base types a game patch renamed or removed, which old filters (e.g. FilterBlade downloads) still list. Once
+/// poe.ninja drops them the price data can no longer tell, so they are named here.
+// ponytail: hand-kept list, extend per patch; a stored copy of the trade site's last base list could find them alone.
+const RENAMED_BY_PATCH: &[&str] = &[
+    // 17 Dec 2026 patch: Forgemarks renamed (now Crimson Iron, Vermilion Gold, ...).
+    "Crimson Copper",
+    "Crimson Leather",
+    "Crimson Silver",
+];
+
+/// The filter text without the base types `gone` names. A block whose BaseType list ends up empty is commented
+/// out whole: without its BaseType condition it would match far more than it did.
+fn drop_bases(text: &str, gone: impl Fn(&str) -> bool) -> String {
+    let lines: Vec<&str> = text.lines().collect();
+    let starts = |l: &str| {
+        let w = l.split_whitespace().next().unwrap_or("");
+        matches!(w, "Show" | "Hide" | "Minimal")
+    };
+    let mut out: Vec<String> = Vec::with_capacity(lines.len());
+    let mut block_start: Option<usize> = None;
+    let mut kill_block = false;
+    let close = |out: &mut Vec<String>, from: Option<usize>, kill: bool| {
+        if let (Some(f), true) = (from, kill) {
+            for l in &mut out[f..] {
+                if !l.trim_start().starts_with('#') && !l.trim().is_empty() {
+                    *l = format!("# ExileKit: base no longer in the game # {l}");
+                }
+            }
+        }
+    };
+    for l in lines {
+        if starts(l) {
+            close(&mut out, block_start, kill_block);
+            block_start = Some(out.len());
+            kill_block = false;
+        }
+        let t = l.trim_start();
+        if t.starts_with("BaseType") && !t.starts_with("BaseType !") {
+            let names: Vec<&str> = t.split('"').skip(1).step_by(2).collect();
+            if names.iter().any(|n| gone(n)) {
+                let keep: Vec<&str> = names.into_iter().filter(|n| !gone(n)).collect();
+                if keep.is_empty() {
+                    kill_block = true;
+                    out.push(l.to_string());
+                } else {
+                    let head = &l[..l.find('"').unwrap()];
+                    out.push(format!(
+                        "{head}{}",
+                        keep.iter()
+                            .map(|n| format!("\"{n}\""))
+                            .collect::<Vec<_>>()
+                            .join(" ")
+                    ));
+                }
+                continue;
+            }
+        }
+        out.push(l.to_string());
+    }
+    close(&mut out, block_start, kill_block);
+    let mut s = out.join("\n");
+    if text.ends_with('\n') {
+        s.push('\n');
+    }
+    s
 }
 
 /// A name for a new filter typed by the user: no path or characters Windows rejects, not an ExileKit copy.
@@ -760,6 +844,17 @@ mod tests {
                 && !f.contains("Rarity Normal")
                 && f.contains("any other unique")
         );
+    }
+
+    #[test]
+    fn source_filter_loses_only_renamed_bases() {
+        let src = "Show\n\tBaseType == \"Crimson Copper\" \"Divine Orb\"\n\tSetFontSize 40\n\nShow # forge\n\tBaseType == \"Crimson Copper\"\n\tSetFontSize 45\n\nShow\n\tBaseType == \"Gold\"\n";
+        let gone = |b: &str| b == "Crimson Copper";
+        let f = drop_bases(src, gone);
+        assert!(f.starts_with("Show\n\tBaseType == \"Divine Orb\"\n\tSetFontSize 40\n"));
+        assert!(f.contains("# ExileKit: base no longer in the game # Show # forge\n# ExileKit: base no longer in the game # \tBaseType == \"Crimson Copper\"\n# ExileKit: base no longer in the game # \tSetFontSize 45\n"));
+        assert!(f.ends_with("Show\n\tBaseType == \"Gold\"\n"));
+        assert_eq!(drop_bases(src, |_| false), src);
     }
 
     #[test]

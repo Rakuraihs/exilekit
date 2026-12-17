@@ -172,7 +172,7 @@
     alertAdded = true;
   }
 
-  const kindLabel: Record<string, string> = { implicit: 'Implicit', rune: 'Augment', enchant: 'Enchant', crafted: 'Crafted', fractured: 'Fractured', desecrated: 'Desecrated' };
+  const kindLabel: Record<string, string> = { implicit: 'Implicit', rune: 'Augment', enchant: 'Enchant', crafted: 'Crafted', fractured: 'Fractured', desecrated: 'Desecrated', skill: 'Skill' };
 </script>
 
 <div class="pv-host">
@@ -269,6 +269,9 @@
         {/if}
         {#if spec.ilvl_min != null}
           <label class="f"><input type="checkbox" bind:checked={spec.use_ilvl} /> <span class="grow">Item level</span> <span class="muted">min</span><input type="number" bind:value={spec.ilvl_min} title={spec.ilvl_min == null ? '' : String(spec.ilvl_min)} /></label>
+        {/if}
+        {#if spec.sockets_min != null}
+          <label class="f"><input type="checkbox" bind:checked={spec.use_sockets} /> <span class="grow">Sockets</span> <span class="muted">min</span><input type="number" bind:value={spec.sockets_min} title={String(spec.sockets_min)} /></label>
         {/if}
         {#if spec.base && spec.category}
           <label class="f"><input type="checkbox" bind:checked={spec.use_base} /> <span class="grow">Only base <b>{spec.base}</b></span></label>

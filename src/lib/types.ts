@@ -5,7 +5,7 @@ export interface Props {
 }
 export interface Item {
   class: string; rarity: string; name: string; base: string; stack: number | null; ilvl: number | null; level: number | null;
-  quality: number | null; waystone_tier: number | null; corrupted: boolean; unidentified: boolean; props: Props; mods: Mod[];
+  quality: number | null; sockets?: number | null; waystone_tier: number | null; corrupted: boolean; unidentified: boolean; props: Props; mods: Mod[];
 }
 export interface Rates { exalted: number; chaos: number }
 export interface EconItem {
@@ -21,6 +21,7 @@ export interface SearchSpec {
   league: string; status: string; category: string | null; base: string | null; use_base: boolean; name: string | null;
   rarity: string | null; ilvl_min: number | null; use_ilvl: boolean; gem_level: number | null; waystone_tier: number | null;
   pdps_min: number | null; use_pdps: boolean; edps_min: number | null; use_edps: boolean; corrupted: boolean | null;
+  sockets_min?: number | null; use_sockets?: boolean;
   stats: StatFilter[]; unmatched: string[]; sort_desc?: boolean;
 }
 export interface Listing { amount: number; currency: string; indexed: string | null; account: string | null; mods?: { kind: string; text: string; tier?: string | null }[]; id?: string; instant?: boolean; whisper?: string | null }

@@ -60,6 +60,8 @@ pub struct Item {
     /// Gem level.
     pub level: Option<u32>,
     pub quality: Option<u32>,
+    /// Rune/augment sockets ("Sockets: S S S" -> 3).
+    pub sockets: Option<u32>,
     pub waystone_tier: Option<u32>,
     pub corrupted: bool,
     pub unidentified: bool,
@@ -237,6 +239,10 @@ pub fn parse(text: &str) -> Option<Item> {
                 it.quality = num(v).map(|n| n as u32);
                 continue;
             }
+            if let Some(v) = l.strip_prefix("Sockets:") {
+                it.sockets = Some(v.split_whitespace().count() as u32);
+                continue;
+            }
             if let Some(v) = l.strip_prefix("Waystone Tier:") {
                 it.waystone_tier = num(v).map(|n| n as u32);
                 continue;
@@ -320,7 +326,8 @@ pub fn parse(text: &str) -> Option<Item> {
             }
             if !after_ilvl
                 || PROPERTY_PREFIXES.iter().any(|p| l.starts_with(p))
-                || lower.starts_with("grants skill")
+                // "Grants Skill: Level 11 X" is a trade "skill" stat; other "Grants Skill" lines stay skipped.
+                || (lower.starts_with("grants skill") && !lower.starts_with("grants skill: level"))
             {
                 continue;
             }
@@ -345,7 +352,11 @@ pub fn parse(text: &str) -> Option<Item> {
             let (affix, tier, hkind) = header.clone().unwrap_or((None, None, "explicit".into()));
             it.mods.push(Mod {
                 text: clean,
-                kind: suffix_kind.unwrap_or(hkind),
+                kind: if lower.starts_with("grants skill: level") {
+                    "skill".into()
+                } else {
+                    suffix_kind.unwrap_or(hkind)
+                },
                 values,
                 ranges,
                 tier,
@@ -475,6 +486,18 @@ mod tests {
                 .ranges,
             vec![None]
         );
+    }
+
+    #[test]
+    fn parses_sockets_and_granted_skill() {
+        let t = "Item Class: Two Hand Maces\nRarity: Unique\nTidebreaker\nPointed Maul\n--------\nQuality: +20% (augmented)\nPhysical Damage: 242-363 (augmented)\n--------\nRequires: Level 45, 80 Str\n--------\nSockets: S S S \n--------\nItem Level: 45\n--------\n54% increased Physical Damage (rune)\n--------\nGrants Skill: Level 11 Anchor Drop\n--------\n{ Unique Modifier \u{2014} Attack }\n+3(2-3) to Level of all Melee Skills\n--------\nCorrupted\n";
+        let it = parse(t).unwrap();
+        assert_eq!(it.sockets, Some(3));
+        let skill = it.mods.iter().find(|m| m.kind == "skill").unwrap();
+        assert_eq!(skill.text, "Grants Skill: Level 11 Anchor Drop");
+        assert_eq!(skill.values, vec![11.0]);
+        assert_eq!(stat_key(&skill.text), "grants skill: level # anchor drop");
+        assert!(it.mods.iter().any(|m| m.kind == "rune"));
     }
 
     #[test]
