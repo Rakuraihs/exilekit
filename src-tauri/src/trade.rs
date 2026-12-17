@@ -42,6 +42,11 @@ pub struct SearchSpec {
     pub edps_min: Option<f64>,
     pub use_edps: bool,
     pub corrupted: Option<bool>,
+    /// Rune/augment socket count of the checked item; searched as a minimum when `use_sockets`.
+    #[serde(default)]
+    pub sockets_min: Option<u32>,
+    #[serde(default)]
+    pub use_sockets: bool,
     pub stats: Vec<StatFilter>,
     /// Mod lines no trade stat matched (shown greyed out).
     pub unmatched: Vec<String>,
@@ -355,6 +360,7 @@ impl Trade {
             gem_level: it.level.filter(|_| it.class.contains("Gem")),
             waystone_tier: it.waystone_tier,
             corrupted: it.corrupted.then_some(true),
+            sockets_min: it.sockets.filter(|&n| n > 0),
             ..Default::default()
         };
         if it.rarity == "Unique" {
@@ -451,6 +457,9 @@ impl Trade {
         }
         if let (Some(p), true) = (spec.edps_min, spec.use_edps) {
             equip.insert("edps".into(), json!({ "min": p }));
+        }
+        if let (Some(n), true) = (spec.sockets_min, spec.use_sockets) {
+            equip.insert("rune_sockets".into(), json!({ "min": n }));
         }
         let mut misc = serde_json::Map::new();
         if let Some(g) = spec.gem_level {
@@ -645,6 +654,8 @@ mod tests {
             rarity: Some("nonunique".into()),
             pdps_min: Some(57.0),
             use_pdps: true,
+            sockets_min: Some(3),
+            use_sockets: true,
             stats: vec![StatFilter {
                 id: "explicit.stat_1".into(),
                 text: "x".into(),
@@ -669,6 +680,10 @@ mod tests {
         assert_eq!(q["query"]["stats"][0]["filters"][0]["value"]["min"], 9.0);
         assert_eq!(q["query"]["stats"][0]["filters"][0]["value"]["max"], 12.0);
         assert_eq!(q["sort"]["price"], "desc");
+        assert_eq!(
+            q["query"]["filters"]["equipment_filters"]["filters"]["rune_sockets"]["min"],
+            3
+        );
         // A fetched item's mods come back cleaned, in tooltip order, tagged by kind.
         // PoE2 objects (as fetched 2026-12-15) and PoE1 strings both read.
         let m = listing_mods(&json!({
