@@ -54,6 +54,11 @@
   const files = $derived((info?.files ?? []).filter((f) => f.toLowerCase().includes(fileQuery.toLowerCase())));
 
   const loadInfo = async () => (info = await api.filterInfo());
+  async function pickDir() {
+    const d = await api.pickFilterDir();
+    if (d) { await saveSettings({ filter_dir: d }); await loadInfo(); }
+  }
+  async function autoDir() { await saveSettings({ filter_dir: '' }); await loadInfo(); }
   $effect(() => { loadInfo(); });
   $effect(() => {
     void JSON.stringify([prof, app.econ?.snapshot.updatedAt]);
@@ -182,8 +187,17 @@
     {#if !info}
       <div class="skeleton" style="height: 60px"></div>
     {:else if !info.dir}
-      <p class="error">Path of Exile 2's filter folder (Documents\My Games\Path of Exile 2) was not found.</p>
+      <p class="error">{s.filter_dir ? `The filter folder you picked (${s.filter_dir}) is gone.` : "Path of Exile 2's filter folder (Documents\\My Games\\Path of Exile 2) was not found."}</p>
+      <div class="row wrap">
+        <button class="primary" onclick={pickDir}>Pick the filter folder…</button>
+        {#if s.filter_dir}<button class="ghost" onclick={autoDir}>Find it automatically</button>{/if}
+      </div>
     {:else}
+      <div class="row wrap dir">
+        <span class="muted grow" title={info.dir}>Filter folder: {info.dir}</span>
+        <button class="ghost sm" onclick={pickDir}>Change…</button>
+        {#if s.filter_dir}<button class="ghost sm" onclick={autoDir} title="Use Documents\My Games\Path of Exile 2">Automatic</button>{/if}
+      </div>
       <div class="row wrap profiles" role="tablist" aria-label="Profiles">
         {#each profiles as p, j (j)}
           <button role="tab" aria-selected={j === active} class:on={j === active} onclick={() => { active = j; section = ''; confirmDelete = false; }}>{p.name} <span class="muted">({p.sources.length})</span></button>

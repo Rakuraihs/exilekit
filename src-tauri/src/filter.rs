@@ -451,13 +451,20 @@ pub fn write(
     Ok(out)
 }
 
-/// The game's filter folder: Documents\My Games\Path of Exile 2 (also under OneDrive when Documents is synced).
-// ponytail: checks the two usual Documents locations, use SHGetKnownFolderPath if a user's Documents is elsewhere.
-pub fn game_dir() -> Option<PathBuf> {
-    let home = PathBuf::from(std::env::var_os("USERPROFILE")?);
-    ["Documents", "OneDrive/Documents"]
-        .iter()
-        .map(|d| home.join(d).join("My Games/Path of Exile 2"))
+/// The game's filter folder: the folder the user picked, else `<Documents>\My Games\Path of Exile 2`, where
+/// Documents is Windows' own Documents folder (moved or OneDrive-redirected ones included), then the usual spots.
+pub fn game_dir(picked: &str, documents: Option<PathBuf>) -> Option<PathBuf> {
+    if !picked.is_empty() {
+        return Some(PathBuf::from(picked)).filter(|p| p.is_dir());
+    }
+    let home = std::env::var_os("USERPROFILE").map(PathBuf::from);
+    documents
+        .into_iter()
+        .chain(
+            home.iter()
+                .flat_map(|h| [h.join("Documents"), h.join("OneDrive/Documents")]),
+        )
+        .map(|d| d.join("My Games/Path of Exile 2"))
         .find(|p| p.is_dir())
 }
 
@@ -478,6 +485,22 @@ pub fn list(dir: &Path) -> Vec<String> {
 mod tests {
     use super::*;
     use crate::econ::{Category, EconItem, Rates};
+
+    #[test]
+    fn game_dir_prefers_picked_then_documents() {
+        let docs = std::env::temp_dir().join(format!("exilekit-docs-{}", std::process::id()));
+        let poe = docs.join("My Games/Path of Exile 2");
+        std::fs::create_dir_all(&poe).unwrap();
+        assert_eq!(game_dir("", Some(docs.clone())), Some(poe.clone()));
+        let picked = docs.to_string_lossy().into_owned();
+        assert_eq!(game_dir(&picked, None), Some(docs.clone()));
+        // A picked folder that is gone is not silently swapped for another one.
+        assert_eq!(
+            game_dir(&poe.join("gone").to_string_lossy(), Some(docs.clone())),
+            None
+        );
+        std::fs::remove_dir_all(&docs).unwrap();
+    }
 
     fn item(
         name: &str,

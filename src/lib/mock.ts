@@ -45,7 +45,7 @@ const settings: Settings = {
   hotkeys: { price_check: 'Ctrl+E', economy: 'Ctrl+CapsLock', trade_link: 'Ctrl+Alt+E', movers: '', show_app: 'Ctrl+Shift+Space' },
   trade_status: 'available', stat_min_pct: 90, popup_mode: 'cursor', popup_pos: null, restore_clipboard: true, advanced_copy: false,
   hotkeys_only_in_game: true, close_to_tray: true, watch: ['Currency/chaos'], alerts: [], saved_searches: [], currency_display: 'adaptive', ui_scale: 0, waystone_bad: ['monsters deal #% extra damage as fire'], my_items: {}, whisper_alerts: true, whisper_pos: null,
-  filter_auto: false,
+  filter_auto: false, filter_dir: '',
   filter_profiles: [{ name: 'Melee', sources: ['Sunder Titan - Maps.filter'], skip: [], shapes: { Currency: 'Circle', Runes: 'Diamond', UniqueArmours: 'Star' }, tiers: [
     { name: 'Mirror tier', min: 50, unit: 'div', cat: '', font: 45, text: [255, 0, 0, 255], border: [255, 0, 0, 255], bg: [255, 255, 255, 255], sound: 6, volume: 300, custom_sound: '', beam: 'Red', beam_temp: false, icon_size: 0, icon_color: 'Red', icon_shape: 'Star' },
     { name: 'Divine+', min: 1, unit: 'div', cat: '', font: 45, text: [0, 0, 0, 255], border: [0, 0, 0, 255], bg: [240, 140, 30, 255], sound: 1, volume: 300, custom_sound: '', beam: 'Orange', beam_temp: false, icon_size: 1, icon_color: 'Orange', icon_shape: 'Star' },
@@ -191,6 +191,7 @@ export async function mock(cmd: string, args?: Record<string, unknown>): Promise
     case 'add_sound': mockSounds.set(String(args?.name), new Uint8Array(args?.data as number[]).buffer); return args?.name;
     case 'game_sound': return null;
     case 'sound_file': return mockSounds.get(String(args?.name)) ?? null;
+    case 'pick_filter_dir': return null;
     case 'filter_info': return { dir: 'C:\\Users\\you\\Documents\\My Games\\Path of Exile 2', files: ['Sunder Titan - Campaign.filter', 'Sunder Titan - Maps.filter', 'Warbringer - Maps.filter'], status: null, sounds: ['divine.mp3', ...mockSounds.keys()],
       colors: ['Red', 'Green', 'Blue', 'Brown', 'White', 'Yellow', 'Cyan', 'Grey', 'Orange', 'Pink', 'Purple'],
       shapes: ['Circle', 'Diamond', 'Hexagon', 'Square', 'Star', 'Triangle', 'Cross', 'Moon', 'Raindrop', 'Kite', 'Pentagon', 'UpsideDownHouse'] };

@@ -52,6 +52,7 @@ export const api = {
   pinPopup: (result: PriceResult) => call<void>('pin_popup', { result }),
   pinnedResult: () => call<PriceResult | null>('pinned_result'),
   filterInfo: () => call<FilterInfo>('filter_info'),
+  pickFilterDir: () => call<string | null>('pick_filter_dir'),
   writeFilter: () => call<string[]>('write_filter'),
   addSound: (name: string, data: number[]) => call<string>('add_sound', { name, data }),
   soundFile: (name: string) => call<ArrayBuffer | null>('sound_file', { name }),
