@@ -192,7 +192,7 @@ export async function mock(cmd: string, args?: Record<string, unknown>): Promise
     case 'game_sound': return null;
     case 'sound_file': return mockSounds.get(String(args?.name)) ?? null;
     case 'pick_filter_dir': return null;
-    case 'filter_info': return { dir: 'C:\\Users\\you\\Documents\\My Games\\Path of Exile 2', files: ['Sunder Titan - Campaign.filter', 'Sunder Titan - Maps.filter', 'Warbringer - Maps.filter'], status: null, sounds: ['divine.mp3', ...mockSounds.keys()],
+    case 'filter_info': return { dir: 'C:\\Users\\you\\Documents\\My Games\\Path of Exile 2', files: ['Sunder Titan - Campaign.filter', 'Sunder Titan - Maps.filter', 'Warbringer - Maps.filter'], status: null, rejected: 'Sunder Titan - Maps (ExileKit).filter', sounds: ['divine.mp3', ...mockSounds.keys()],
       colors: ['Red', 'Green', 'Blue', 'Brown', 'White', 'Yellow', 'Cyan', 'Grey', 'Orange', 'Pink', 'Purple'],
       shapes: ['Circle', 'Diamond', 'Hexagon', 'Square', 'Star', 'Triangle', 'Cross', 'Moon', 'Raindrop', 'Kite', 'Pentagon', 'UpsideDownHouse'] };
     case 'filter_preview': return [

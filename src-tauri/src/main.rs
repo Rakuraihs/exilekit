@@ -615,7 +615,7 @@ fn refresh_loop(app: AppHandle) {
             {
                 check_alerts(&app);
                 if settings(&app).filter_auto {
-                    let _ = build_filter(&app);
+                    let _ = build_filter(&app).await;
                 }
                 let _ = app.emit("econ-updated", ());
             }
@@ -656,9 +656,11 @@ async fn pick_filter_dir(app: AppHandle) -> Option<String> {
 }
 
 /// Rebuilds the ExileKit copy of every filter in every profile from the current prices; records the outcome for the UI.
-fn build_filter(app: &AppHandle) -> Result<Vec<String>, String> {
+async fn build_filter(app: &AppHandle) -> Result<Vec<String>, String> {
     let s = settings(app);
     let st = app.state::<AppState>();
+    // Offline or trade site down: build without the check, as before (the page warns if the game rejects it).
+    let known = st.trade.known_bases().await;
     let r = (|| {
         if s.filter_profiles.iter().all(|p| p.sources.is_empty()) {
             return Err("Tick at least one of your loot filters first".to_string());
@@ -666,6 +668,9 @@ fn build_filter(app: &AppHandle) -> Result<Vec<String>, String> {
         let snap = st.econ.snapshot().ok_or("Prices are not loaded yet")?;
         let dir = filter_dir(app)?;
         let (mut written, mut errors) = (Vec::new(), Vec::new());
+        if known.is_none() {
+            errors.push("Could not check item names against the trade site (offline?). If the game rejects the filter, Build all now again later.".to_string());
+        }
         let mut done = std::collections::HashSet::new();
         for p in &s.filter_profiles {
             for name in &p.sources {
@@ -681,7 +686,14 @@ fn build_filter(app: &AppHandle) -> Result<Vec<String>, String> {
                     ));
                     continue;
                 }
-                match filter::write(&snap, &dir.join(name), &p.tiers, &p.skip, &p.shapes) {
+                match filter::write(
+                    &snap,
+                    &dir.join(name),
+                    &p.tiers,
+                    &p.skip,
+                    &p.shapes,
+                    known.as_ref(),
+                ) {
                     Ok(o) => written.push(
                         o.file_name()
                             .unwrap_or_default()
@@ -747,6 +759,8 @@ struct FilterInfo {
     shapes: &'static [&'static str],
     /// Audio files in the filter folder, usable as a tier's custom sound.
     sounds: Vec<String>,
+    /// The ExileKit filter Path of Exile 2 last failed to load, if any.
+    rejected: Option<String>,
 }
 
 #[tauri::command]
@@ -755,6 +769,7 @@ fn filter_info(app: AppHandle, st: State<'_, AppState>) -> FilterInfo {
     FilterInfo {
         files: dir.as_deref().map(filter::list).unwrap_or_default(),
         sounds: dir.as_deref().map(filter::sounds).unwrap_or_default(),
+        rejected: dir.as_deref().and_then(filter::rejected),
         dir: dir.map(|d| d.display().to_string()),
         status: st.filter_status.lock().unwrap().clone(),
         colors: &filter::COLORS,
@@ -820,8 +835,8 @@ fn sound_file(app: AppHandle, name: String) -> Result<tauri::ipc::Response, Stri
 }
 
 #[tauri::command]
-fn write_filter(app: AppHandle) -> Result<Vec<String>, String> {
-    build_filter(&app)
+async fn write_filter(app: AppHandle) -> Result<Vec<String>, String> {
+    build_filter(&app).await
 }
 
 // ---------- commands ----------
@@ -854,7 +869,7 @@ fn save_settings(app: AppHandle, settings: Settings) -> Result<(), String> {
             {
                 // Filters follow the league's prices right away, not at the next hourly refresh.
                 if crate::settings(&app2).filter_auto {
-                    let _ = build_filter(&app2);
+                    let _ = build_filter(&app2).await;
                 }
                 let _ = app2.emit("econ-updated", ());
             }
