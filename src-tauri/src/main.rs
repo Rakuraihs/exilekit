@@ -626,6 +626,35 @@ fn refresh_loop(app: AppHandle) {
 
 // ---------- price filter ----------
 
+/// The game's filter folder (the one the user picked, else found under Documents).
+fn filter_dir(app: &AppHandle) -> Result<std::path::PathBuf, String> {
+    filter::game_dir(&settings(app).filter_dir, app.path().document_dir().ok()).ok_or_else(|| {
+        "Path of Exile 2's filter folder was not found. Pick it on the Loot Filter page.".into()
+    })
+}
+
+/// Opens a folder picker; returns the picked folder, or None when the user cancelled. Async so the blocking
+/// dialog runs off the main thread.
+#[tauri::command]
+async fn pick_filter_dir(app: AppHandle) -> Option<String> {
+    use tauri_plugin_dialog::DialogExt;
+    let mut d = app
+        .dialog()
+        .file()
+        .set_title("Path of Exile 2 filter folder");
+    if let Ok(cur) = filter_dir(&app) {
+        d = d.set_directory(cur);
+    }
+    // Modal to the main window, so it can't open behind it or twice.
+    if let Some(w) = app.get_webview_window("main") {
+        d = d.set_parent(&w);
+    }
+    d.blocking_pick_folder()?
+        .into_path()
+        .ok()
+        .map(|p| p.display().to_string())
+}
+
 /// Rebuilds the ExileKit copy of every filter in every profile from the current prices; records the outcome for the UI.
 fn build_filter(app: &AppHandle) -> Result<Vec<String>, String> {
     let s = settings(app);
@@ -635,7 +664,7 @@ fn build_filter(app: &AppHandle) -> Result<Vec<String>, String> {
             return Err("Tick at least one of your loot filters first".to_string());
         }
         let snap = st.econ.snapshot().ok_or("Prices are not loaded yet")?;
-        let dir = filter::game_dir().ok_or("Path of Exile 2's filter folder was not found")?;
+        let dir = filter_dir(app)?;
         let (mut written, mut errors) = (Vec::new(), Vec::new());
         let mut done = std::collections::HashSet::new();
         for p in &s.filter_profiles {
@@ -684,10 +713,14 @@ fn build_filter(app: &AppHandle) -> Result<Vec<String>, String> {
 /// Creates "<name>.filter" in the game's filter folder: empty (game look + price tiers) or a copy of one of the
 /// user's filters. Never overwrites a file.
 #[tauri::command]
-fn create_filter(name: String, copy_from: Option<String>) -> Result<String, String> {
+fn create_filter(
+    app: AppHandle,
+    name: String,
+    copy_from: Option<String>,
+) -> Result<String, String> {
     let name = filter::new_filter_name(&name)?;
     let name = name.as_str();
-    let dir = filter::game_dir().ok_or("Path of Exile 2's filter folder was not found")?;
+    let dir = filter_dir(&app)?;
     let file = format!("{name}.filter");
     let path = dir.join(&file);
     if path.exists() {
@@ -717,8 +750,8 @@ struct FilterInfo {
 }
 
 #[tauri::command]
-fn filter_info(st: State<'_, AppState>) -> FilterInfo {
-    let dir = filter::game_dir();
+fn filter_info(app: AppHandle, st: State<'_, AppState>) -> FilterInfo {
+    let dir = filter_dir(&app).ok();
     FilterInfo {
         files: dir.as_deref().map(filter::list).unwrap_or_default(),
         sounds: dir.as_deref().map(filter::sounds).unwrap_or_default(),
@@ -743,23 +776,21 @@ fn filter_preview(app: AppHandle, profile: usize) -> Vec<Vec<filter::Entry>> {
 }
 
 /// The filter-folder path of a custom sound; anything but a bare audio file name is refused.
-fn sound_path(name: &str) -> Result<std::path::PathBuf, String> {
+fn sound_path(app: &AppHandle, name: &str) -> Result<std::path::PathBuf, String> {
     if !filter::is_sound_file(name) {
         return Err("Use an .mp3, .wav or .ogg file".into());
     }
-    Ok(filter::game_dir()
-        .ok_or("Path of Exile 2's filter folder was not found")?
-        .join(name))
+    Ok(filter_dir(app)?.join(name))
 }
 
 /// Copies a sound the user picked into the filter folder, where the game's CustomAlertSound looks for it.
 #[tauri::command]
-fn add_sound(name: String, data: Vec<u8>) -> Result<String, String> {
+fn add_sound(app: AppHandle, name: String, data: Vec<u8>) -> Result<String, String> {
     const MAX: usize = 5 * 1024 * 1024;
     if data.len() > MAX {
         return Err("Sound files up to 5 MB, please".into());
     }
-    let p = sound_path(&name)?;
+    let p = sound_path(&app, &name)?;
     if p.exists() {
         return Err(format!("{name} is already in the filter folder"));
     }
@@ -781,8 +812,8 @@ async fn game_sound(n: u8) -> Result<tauri::ipc::Response, String> {
 }
 
 #[tauri::command]
-fn sound_file(name: String) -> Result<tauri::ipc::Response, String> {
-    let p = sound_path(&name)?;
+fn sound_file(app: AppHandle, name: String) -> Result<tauri::ipc::Response, String> {
+    let p = sound_path(&app, &name)?;
     std::fs::read(&p)
         .map(tauri::ipc::Response::new)
         .map_err(|e| format!("Could not read {name}: {e}"))
@@ -1072,6 +1103,7 @@ fn main() {
             Some(vec!["--minimized"]),
         ))
         .plugin(tauri_plugin_notification::init())
+        .plugin(tauri_plugin_dialog::init())
         .plugin(
             tauri_plugin_global_shortcut::Builder::new()
                 .with_handler(|app, sc, ev| {
@@ -1239,6 +1271,7 @@ fn main() {
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
+            pick_filter_dir,
             get_settings,
             save_settings,
             get_actions,

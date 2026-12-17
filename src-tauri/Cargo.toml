@@ -1,6 +1,6 @@
 [package]
 name = "exilekit"
-version = "0.3.0"
+version = "0.3.1"
 description = "Path of Exile 2 price checker and economy tools"
 authors = ["Rakuraihs"]
 license = "MIT"
@@ -29,6 +29,7 @@ arboard = "3"
 regex = "1"
 # Decodes the game's own alert sounds (FSB5 Vorbis) from the user's install for the Loot Filter play button.
 lewton = "0.10"
+tauri-plugin-dialog = "2"
 
 [target.'cfg(windows)'.dependencies]
 windows-sys = { version = "0.59", features = [

@@ -4,6 +4,13 @@ All notable changes to ExileKit. Format: [Keep a Changelog](https://keepachangel
 
 ## [Unreleased]
 
+## [0.3.1] - 2026-12-17
+
+### Fixed
+- Loot filter: the filter folder is now found when Windows' Documents folder was moved (another drive, a work OneDrive,
+  a renamed folder). If it still isn't found, "Pick the filter folder…" lets you choose it; "Change…" next to the
+  folder path switches it any time, and "Automatic" goes back to finding it.
+
 ## [0.3.0] - 2026-12-15
 
 ### Added

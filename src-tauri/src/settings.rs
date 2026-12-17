@@ -80,6 +80,8 @@ pub struct Settings {
     pub filter_auto: bool,
     /// Price-filter profiles (e.g. one per build), each with its own filters and tiers.
     pub filter_profiles: Vec<FilterProfile>,
+    /// The game's filter folder as the user picked it; empty = find it under Documents.
+    pub filter_dir: String,
     /// Main window zoom (1.0 = 100%); 0 = automatic by screen width.
     pub ui_scale: f64,
     /// Waystone mods the user marked as bad for their build, by mod text with numbers as '#'.
@@ -429,6 +431,7 @@ impl Default for Settings {
             my_items: BTreeMap::new(),
             whisper_alerts: true,
             whisper_pos: None,
+            filter_dir: String::new(),
             rev: REV,
         }
     }
