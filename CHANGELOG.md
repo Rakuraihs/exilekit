@@ -4,6 +4,11 @@ All notable changes to ExileKit. Format: [Keep a Changelog](https://keepachangel
 
 ## [Unreleased]
 
+## [0.3.4] - 2026-12-19
+
+### Changed
+- Price check: an item's granted skill ("Grants Skill: Level 20 Frostflame") is now ticked by default and searches that level or higher, since the level sets the price.
+
 ## [0.3.3] - 2026-12-17
 
 ### Added

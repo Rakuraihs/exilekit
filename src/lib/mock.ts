@@ -79,7 +79,7 @@ const rare: PriceResult = {
     rarity: 'nonunique', ilvl_min: 72, use_ilvl: false, gem_level: null, waystone_tier: null, sockets_min: 2, use_sockets: false, pdps_min: 140, use_pdps: true, edps_min: 18,
     use_edps: false, corrupted: null, unmatched: [],
     stats: [
-      { id: 'skill.anchor_drop', text: 'Grants Skill: Level 11 Anchor Drop', kind: 'skill', value: 11, min: 9, enabled: false },
+      { id: 'skill.anchor_drop', text: 'Grants Skill: Level 11 Anchor Drop', kind: 'skill', value: 11, min: 11, enabled: true },
       { id: 'implicit.stat_4080418644', text: '+18 to Strength', kind: 'implicit', value: 18, min: 16, enabled: false },
       { id: 'explicit.stat_1509134228', text: '132% increased Physical Damage', kind: 'explicit', value: 132, min: 118, enabled: false },
       { id: 'explicit.stat_709508406', text: 'Adds 12 to 22 Fire Damage', kind: 'explicit', value: 17, min: 15, enabled: true },
