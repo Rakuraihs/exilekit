@@ -407,7 +407,12 @@ impl Trade {
             } else {
                 Some(values.iter().sum::<f64>() / values.len() as f64)
             };
-            let min = value.map(|v| min_for(v, pct, m.ranges.first().copied().flatten()));
+            // A granted skill's level sets the price: search that level or higher, not a % below it.
+            let min = if m.kind == "skill" {
+                value
+            } else {
+                value.map(|v| min_for(v, pct, m.ranges.first().copied().flatten()))
+            };
             // Weapon damage mods are covered by the pDPS filter; implicits/runes/enchants are fixed by the base.
             let covered = pdps.is_some()
                 && m.kind == "explicit"
@@ -424,7 +429,7 @@ impl Trade {
                     .any(|(r, v)| r.is_none_or(|(lo, hi)| (lo < hi && *v >= lo) || *v > hi));
             let enabled = matches!(
                 m.kind.as_str(),
-                "explicit" | "fractured" | "desecrated" | "crafted"
+                "explicit" | "fractured" | "desecrated" | "crafted" | "skill"
             ) && !covered
                 && rolls;
             spec.stats.push(StatFilter {
@@ -718,6 +723,36 @@ mod tests {
         assert!(t.take_slot().is_ok());
         assert!(t.take_slot().is_ok());
         assert!(t.take_slot().is_err());
+    }
+
+    #[test]
+    fn granted_skill_level_is_ticked_at_its_level() {
+        let t = Trade::new(reqwest::Client::new());
+        let entry = |id: &str| StatEntry {
+            id: id.into(),
+            group: "skill".into(),
+            local: false,
+        };
+        *t.stats.lock().unwrap() = Some(HashMap::from([(
+            "grants skill: level # frostflame".to_string(),
+            vec![entry("skill.frostflame")],
+        )]));
+        *t.bases.lock().unwrap() = Some(["Vaal Gauntlets".to_string()].into());
+        let text = "Item Class: Gloves\nRarity: Unique\nBlueflame Bracers\nVaal Gauntlets\n--------\nRequires: Level 33\n--------\nItem Level: 79\n--------\nGrants Skill: Level 20 Frostflame\n--------\n100% of Fire Damage Converted to Cold Damage\n";
+        let it = crate::item::parse(text).unwrap();
+        let rt = tokio::runtime::Builder::new_current_thread()
+            .build()
+            .unwrap();
+        let spec = rt
+            .block_on(t.spec_for(&it, "Standard", "available", 90))
+            .unwrap();
+        let f = spec
+            .stats
+            .iter()
+            .find(|f| f.id == "skill.frostflame")
+            .unwrap();
+        assert!(f.enabled);
+        assert_eq!(f.min, Some(20.0)); // exact level, not 90% of it
     }
 
     /// Live check against the real trade site: `cargo test -- --ignored live_trade`.
