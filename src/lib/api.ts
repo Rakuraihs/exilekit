@@ -1,4 +1,4 @@
-import type { ActionInfo, FilterEntry, FilterInfo, EconView, Listing, PriceResult, SearchSpec, Series, Settings, TradeResult, UpdateInfo } from './types';
+import type { ActionInfo, FilterGroups, FilterInfo, EconView, Listing, PriceResult, SearchSpec, Series, Settings, TradeResult, UpdateInfo } from './types';
 import { mock } from './mock';
 
 /** True inside the Tauri app; false in a plain browser (UI preview uses mock data). */
@@ -57,7 +57,7 @@ export const api = {
   addSound: (name: string, data: number[]) => call<string>('add_sound', { name, data }),
   soundFile: (name: string) => call<ArrayBuffer | null>('sound_file', { name }),
   gameSound: (n: number) => call<ArrayBuffer | null>('game_sound', { n }),
-  filterPreview: (profile: number) => call<FilterEntry[][]>('filter_preview', { profile }),
+  filterPreview: (profile: number) => call<FilterGroups>('filter_preview', { profile }),
   createFilter: (name: string, copyFrom: string | null) => call<string>('create_filter', { name, copyFrom }),
   hotkeysOn: () => call<boolean>('hotkeys_state'),
   checkUpdate: () => call<UpdateInfo>('check_update'),

@@ -163,6 +163,9 @@ const PROPERTY_PREFIXES: &[&str] = &[
     "Note:",
     "Charm Slots:",
     "Limited to:",
+    // Help text on jewels and flasks, not mods.
+    "Place into ",
+    "Right click to ",
     "Radius:",
     "Cost:",
     "Cast Time:",

@@ -21,7 +21,7 @@ export interface SearchSpec {
   league: string; status: string; category: string | null; base: string | null; use_base: boolean; name: string | null;
   rarity: string | null; ilvl_min: number | null; use_ilvl: boolean; gem_level: number | null; waystone_tier: number | null;
   pdps_min: number | null; use_pdps: boolean; edps_min: number | null; use_edps: boolean; corrupted: boolean | null;
-  sockets_min?: number | null; use_sockets?: boolean;
+  identified?: boolean | null; sockets_min?: number | null; use_sockets?: boolean;
   stats: StatFilter[]; unmatched: string[]; sort_desc?: boolean;
 }
 export interface Listing { amount: number; currency: string; indexed: string | null; account: string | null; mods?: { kind: string; text: string; tier?: string | null }[]; id?: string; instant?: boolean; whisper?: string | null }
@@ -46,13 +46,20 @@ export interface UpdateInfo { current: string; latest: string; newer: boolean; u
 export interface FilterInfo {
   dir: string | null; files: string[]; status: { at: number; written: string[]; errors: string[] } | null;
   colors: string[]; shapes: string[]; sounds: string[]; rejected: string | null;
+  /** FilterBlade's strictness levels: name and the price floor in Exalted. */
+  levels: [string, number][]; source_levels: Record<string, number>;
 }
-export interface FilterProfile { name: string; sources: string[]; tiers: Tier[]; skip: string[]; shapes: Record<string, string> }
+export interface FilterProfile { name: string; sources: string[]; tiers: Tier[]; skip: string[]; shapes: Record<string, string>;
+  /** '' = off, 'auto' = the filter's own level, '0'-'6' = Soft ... Uber Plus Strict. */
+  strict: string }
+export interface FilterGroups { tiers: FilterEntry[][]; hidden: FilterEntry[] }
 export type Rgba = [number, number, number, number];
 export interface Tier {
   name: string; min: number; unit: 'ex' | 'div'; cat: string; font: number; text: Rgba; border: Rgba; bg: Rgba;
   sound: number; volume: number; custom_sound: string;
   beam: string; beam_temp: boolean; icon_size: number; icon_color: string; icon_shape: string;
 }
-export interface FilterEntry { base: string; kind: 'stack' | 'gem' | 'unique'; level: number | null; name: string; ex: number; category: string }
+export interface FilterEntry { base: string; kind: 'stack' | 'gem' | 'unique'; level: number | null; name: string; ex: number; category: string;
+  /** A unique base worth 1+ div that can also drop a unique of a lower tier. */
+  gamble?: boolean }
 export interface Whisper { from: string; item: string; price: string; league: string; tab: string | null; left: number | null; top: number | null; note: string }

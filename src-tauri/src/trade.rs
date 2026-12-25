@@ -42,6 +42,9 @@ pub struct SearchSpec {
     pub edps_min: Option<f64>,
     pub use_edps: bool,
     pub corrupted: Option<bool>,
+    /// `Some(false)` for an unidentified unique: only other unidentified ones have its price.
+    #[serde(default)]
+    pub identified: Option<bool>,
     /// Rune/augment socket count of the checked item; searched as a minimum when `use_sockets`.
     #[serde(default)]
     pub sockets_min: Option<u32>,
@@ -364,7 +367,19 @@ impl Trade {
             ..Default::default()
         };
         if it.rarity == "Unique" {
-            spec.name = Some(it.name.clone());
+            // Unidentified: the copy text has only the base, and a base sent as the name is a 400.
+            if it.unidentified {
+                if spec.base.is_none() {
+                    // Without the base this would price every unidentified unique in the league.
+                    return Err(format!(
+                        "The trade site doesn't know the base \"{}\". If a patch just added it, restart ExileKit.",
+                        it.base
+                    ));
+                }
+                spec.identified = Some(false);
+            } else {
+                spec.name = Some(it.name.clone());
+            }
             spec.rarity = Some("unique".into());
             spec.use_base = true;
         } else if it.is_equipment() {
@@ -472,6 +487,9 @@ impl Trade {
         }
         if let Some(c) = spec.corrupted {
             misc.insert("corrupted".into(), json!({ "option": c.to_string() }));
+        }
+        if let Some(i) = spec.identified {
+            misc.insert("identified".into(), json!({ "option": i.to_string() }));
         }
         let mut map_f = serde_json::Map::new();
         if let Some(t) = spec.waystone_tier {
@@ -753,6 +771,36 @@ mod tests {
             .unwrap();
         assert!(f.enabled);
         assert_eq!(f.min, Some(20.0)); // exact level, not 90% of it
+    }
+
+    #[test]
+    fn unidentified_unique_searches_its_base_not_a_name() {
+        let t = Trade::new(reqwest::Client::new());
+        *t.stats.lock().unwrap() = Some(HashMap::new());
+        *t.bases.lock().unwrap() = Some(["Diamond".to_string()].into());
+        let text = "Item Class: Jewels\nRarity: Unique\nDiamond\n--------\nItem Level: 82\n--------\nUnidentified\n--------\nPlace into an allocated Jewel Socket on the Passive Skill Tree. Right click to remove from the Socket.\n";
+        let it = crate::item::parse(text).unwrap();
+        let rt = tokio::runtime::Builder::new_current_thread()
+            .build()
+            .unwrap();
+        let spec = rt
+            .block_on(t.spec_for(&it, "Standard", "available", 90))
+            .unwrap();
+        let q = Trade::query(&spec);
+        assert!(q["query"].get("name").is_none());
+        assert_eq!(q["query"]["type"], "Diamond");
+        let f = &q["query"]["filters"];
+        assert_eq!(f["type_filters"]["filters"]["rarity"]["option"], "unique");
+        assert_eq!(
+            f["misc_filters"]["filters"]["identified"]["option"],
+            "false"
+        );
+        assert!(spec.unmatched.is_empty(), "help text is not a mod");
+        // Unknown base: an error, not the price of every unidentified unique.
+        *t.bases.lock().unwrap() = Some(["Ruby".to_string()].into());
+        assert!(rt
+            .block_on(t.spec_for(&it, "Standard", "available", 90))
+            .is_err());
     }
 
     /// Live check against the real trade site: `cargo test -- --ignored live_trade`.
