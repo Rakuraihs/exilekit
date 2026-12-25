@@ -8,6 +8,8 @@
 
   let info = $state<FilterInfo | null>(null);
   let groups = $state<FilterEntry[][]>([]);
+  let hidden = $state<FilterEntry[]>([]);
+  let showHidden = $state(false);
   let msg = $state('');
   let fileQuery = $state('');
   let section = $state(''); // '' = General ladder, else a poe.ninja category type
@@ -62,8 +64,14 @@
   $effect(() => { loadInfo(); });
   $effect(() => {
     void JSON.stringify([prof, app.econ?.snapshot.updatedAt]);
-    api.filterPreview(Math.min(active, profiles.length - 1)).then((g) => (groups = g));
+    api.filterPreview(Math.min(active, profiles.length - 1)).then((g) => { groups = g.tiers; hidden = g.hidden; });
   });
+
+  const levels = $derived(info?.levels ?? []);
+  /** Ticked filters that don't say their FilterBlade level: only prices can be made strict there. */
+  const noLevel = $derived(prof.sources.filter((f) => info?.source_levels[f] === undefined));
+  const sourceLevels = $derived([...new Set(prof.sources.map((f) => info?.source_levels[f]).filter((l) => l !== undefined))].map((l) => levels[l]?.[0]));
+  const bare = (f: string) => f.replace(/\.filter$/, '');
 
   const saveProfile = (patch: Partial<FilterProfile>) =>
     saveSettings({ filter_profiles: profiles.map((p, j) => (j === active ? { ...p, ...patch } : p)) });
@@ -73,7 +81,7 @@
     themed = th.name;
   }
   function addProfile() {
-    saveSettings({ filter_profiles: [...profiles, { name: `Build ${profiles.length + 1}`, sources: [], skip: [], shapes: { ...prof.shapes }, tiers: structuredClone($state.snapshot(prof.tiers)) }] });
+    saveSettings({ filter_profiles: [...profiles, { name: `Build ${profiles.length + 1}`, sources: [], skip: [], strict: prof.strict, shapes: { ...prof.shapes }, tiers: structuredClone($state.snapshot(prof.tiers)) }] });
     active = profiles.length;
     section = '';
   }
@@ -181,7 +189,7 @@
 
 <div class="page">
   <h1>Loot Filter</h1>
-  <p class="muted lead">ExileKit writes a copy of each filter you tick with price tiers on top. Items are grouped by today's poe.ninja price and regrouped every time prices update. Items below your lowest tier keep your filter's own look unless you add a tier from 0; your filter files are never changed. A filter can't print prices on labels, so each tier's look is the price tag. Rares can't be priced by a filter: use the price check for those.</p>
+  <p class="muted lead">ExileKit writes a copy of each filter you tick with price tiers on top. Items are grouped by today's poe.ninja price and regrouped every time prices update. Items below your lowest tier keep your filter's own look unless you add a tier from 0. Strictness hides cheap drops, as on FilterBlade. Your filter files are never changed. A filter can't print prices on labels, so each tier's look is the price tag. Rares can't be priced by a filter: use the price check for those.</p>
 
   <div class="panel box">
     {#if !info}
@@ -248,6 +256,36 @@
     {/if}
   </div>
 
+  {#if info?.dir}
+    <div class="panel box">
+      <div class="row wrap"><h2 class="grow">Strictness</h2><span class="muted">How much “{prof.name}” hides. Same levels as FilterBlade.</span></div>
+      <div class="row wrap levels" role="radiogroup" aria-label="Strictness">
+        {#each [['', 'Off'], ['auto', 'Same as my filter'], ...levels.map((l, n) => [String(n), l[0]])] as [v, name] (v)}
+          <label class:on={prof.strict === v}><input type="radio" name="strict" value={v} checked={prof.strict === v} onchange={() => saveProfile({ strict: v })} /> {name}</label>
+        {/each}
+      </div>
+      {#if prof.strict === ''}
+        <p class="muted">Off: your filter decides what is hidden, and a tier from 0 shows every currency, unique and gem, even ones your filter hides.</p>
+      {:else}
+        <p class="muted">
+          {#if prof.strict === 'auto'}Uses each filter's own level{#if sourceLevels.length}{' '}({sourceLevels.join(', ')}){/if}.{:else}Gear, rares, uniques, gems, waystones and gold follow FilterBlade's {levels[+prof.strict]?.[0]} rules.{#if levels[+prof.strict]?.[1]}{' '}Currency and other stackables under {levels[+prof.strict][1]} ex are hidden in maps, unless the stack is worth more. Exalted Orbs always show.{/if}{/if}
+          Anything that reaches one of your price tiers always shows with that look.
+        </p>
+        {#if noLevel.length}<p class="note">{noLevel.map(bare).join(', ')}: not a NeverSink or FilterBlade filter, so {prof.strict === 'auto' ? 'nothing extra is hidden there. Pick a level to hide cheap stackables.' : "only stackables can be hidden there. Gear keeps your filter's own rules."}</p>{/if}
+        {#if hidden.length}
+          <div class="items">
+            <div class="muted">{hidden.length} item{hidden.length === 1 ? '' : 's'} hidden at today's prices</div>
+            <div class="list">
+              {#each showHidden ? hidden : hidden.slice(0, 18) as e (e.category + e.name)}<span class="chip" title={e.category}>{e.name} <b class="gold">{inUnit(e.ex, 'ex')}</b></span>{/each}
+              {#if hidden.length > 18}<button class="ghost sm" onclick={() => (showHidden = !showHidden)}>{showHidden ? 'Show less' : `Show all ${hidden.length}`}</button>{/if}
+            </div>
+          </div>
+        {/if}
+        <p class="muted">Press “Build all now”, then reload the filter in game.</p>
+      {/if}
+    </div>
+  {/if}
+
   <div class="panel box">
     <div class="row wrap"><h2 class="grow">Themes</h2><span class="muted">Restyles every tier of “{prof.name}” by rank. Price floors, names and sounds stay.</span></div>
     <div class="themes">
@@ -289,12 +327,12 @@
         {/if}
         {#if !usesGeneral}<button onclick={add}>+ Add tier</button>{/if}
       </div>
-      {#if section === ''}<p class="muted">General applies to every category that has no tiers of its own. Change it, add tiers, or pick a category on the left to give it its own. Map icons: the tier sets the colour and size (colour = price), each category sets the shape (uniques ★, gems ▲, runes and soul cores ◆, Breach ⬢, Abyss ☾…). Gold piles take a General tier's look by size (5000+, 2000+, any with a tier from 0), and white bases of a unique worth 1 div or more get a green chance-base label.</p>
+      {#if section === ''}<p class="muted">General applies to every category that has no tiers of its own. Change it, add tiers, or pick a category on the left to give it its own. Map icons: the tier sets the colour and size (colour = price), each category sets the shape (uniques ★, gems ▲, runes and soul cores ◆, Breach ⬢, Abyss ☾…). Gold piles take a General tier's look by size (5000+, 2000+, any with a tier from 0), and white bases of a unique worth 1 div or more get a green chance-base label. A unique base worth 1 div or more that a cheaper unique shares gets an orange label on black, with its tier's sound, beam and icon: identify it to know.</p>
         <div class="groups" role="group" aria-label="Groups this profile prices">
           <span class="muted">Groups (untick one to leave it to your own filter):</span>
           {#each allGroups as g (g.type)}<label class="check"><input type="checkbox" checked={!prof.skip.includes(g.type)} onchange={() => toggleCat(g.type)} /> {g.label}</label>{/each}
         </div>
-        {#if !hasBottom}<div class="row wrap"><p class="muted grow">Items cheaper than your lowest tier keep your filter's own look. A tier from 0 covers every item instead: all currencies, uniques, gems and gold, priced or not.</p><button onclick={addBottom}>+ Cover every item</button></div>{/if}
+        {#if !hasBottom}<div class="row wrap"><p class="muted grow">Items cheaper than your lowest tier keep your filter's own look. A tier from 0 covers every {prof.strict ? 'priced item your strictness does not hide' : 'item instead: all currencies, uniques, gems and gold, priced or not'}.</p><button onclick={addBottom}>+ Cover every item</button></div>{/if}
       {/if}
       {#if soundError}<p class="error">{soundError}</p>{/if}
 
@@ -368,7 +406,7 @@
                 <div class="muted">{items.length} item{items.length === 1 ? '' : 's'} in this tier right now</div>
                 <div class="list">
                   {#each showAll[i] ? items : items.slice(0, 18) as e (e.kind + e.base + e.name + e.level)}
-                    <span class="chip" title={e.category}>{entryLabel(e)} <b class="gold">{inUnit(e.ex, t.unit)}</b></span>
+                    <span class="chip" title={e.gamble ? `${e.category}. A gamble: a cheaper unique shares this base, so it gets an orange label` : e.category}>{entryLabel(e)}{#if e.gamble}{' '}<span class="muted">or cheaper</span>{/if} <b class="gold">{inUnit(e.ex, t.unit)}</b></span>
                   {/each}
                   {#if items.length > 18}<button class="ghost sm" onclick={() => (showAll[i] = !showAll[i])}>{showAll[i] ? 'Show less' : `Show all ${items.length}`}</button>{/if}
                 </div>
@@ -392,6 +430,9 @@
   .profiles button.on { background: #2a1f12; border-color: var(--gold); color: var(--gold2); }
   .pname { font-weight: 600; width: 200px; }
   .taken { opacity: 0.55; }
+  .levels label { display: flex; align-items: center; gap: 6px; padding: 5px 10px; border: 1px solid var(--line2); border-radius: 6px; cursor: pointer; }
+  .levels label.on { background: #2a1f12; border-color: var(--gold); color: var(--gold2); }
+  .levels label:focus-within { outline: 2px solid var(--gold); outline-offset: 2px; }
   .note { margin: 4px 0 0; padding: 6px 10px; border-left: 3px solid var(--gold); background: #2a1f12; font-size: 12.5px; }
   .themes { display: grid; grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); gap: var(--space-2); }
   .theme { display: flex; flex-direction: column; align-items: flex-start; gap: 4px; text-align: left; padding: 10px; height: auto; min-height: 0; white-space: normal; }

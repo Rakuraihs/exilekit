@@ -4,6 +4,35 @@ All notable changes to ExileKit. Format: [Keep a Changelog](https://keepachangel
 
 ## [Unreleased]
 
+## [0.3.8] - 2026-12-25
+
+### Changed
+- Loot filter: a unique base that can be a valuable unique or a cheap one (Leather Vest: The Wanderer or Bristleboar)
+  now has its own orange label on black, so it no longer looks like a sure drop. It keeps its tier's sound, beam and
+  map icon, and the Loot Filter page marks it "or cheaper".
+
+## [0.3.7] - 2026-12-25
+
+### Added
+- Loot filter: a strictness setting per profile with FilterBlade's levels, Soft to Uber Plus Strict, or "Same as my
+  filter". It switches a NeverSink or FilterBlade filter's own rules for gear, rares, uniques, gems, waystones and gold
+  to that level, in either direction, and hides currency and other stackables that are cheap at today's prices (in
+  maps only; a stack worth enough still shows, and Exalted Orbs always do). The page lists what is hidden. Off by
+  default; your own filter file is still never changed.
+
+## [0.3.6] - 2026-12-22
+
+### Fixed
+- The app window opens again after it was closed to the tray. Closing it with X left it hidden until ExileKit was quit
+  and restarted.
+
+## [0.3.5] - 2026-12-22
+
+### Fixed
+- Price check: an unidentified unique no longer fails with a 400 error. The game only gives its base type, so the search
+  now lists unidentified uniques on that base (more than one unique can share it).
+- Price check: a jewel's help text ("Place into an allocated Jewel Socket...") is no longer listed as a modifier.
+
 ## [0.3.4] - 2026-12-19
 
 ### Changed

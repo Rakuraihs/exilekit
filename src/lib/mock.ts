@@ -46,7 +46,7 @@ const settings: Settings = {
   trade_status: 'available', stat_min_pct: 90, popup_mode: 'cursor', popup_pos: null, restore_clipboard: true, advanced_copy: false,
   hotkeys_only_in_game: true, close_to_tray: true, watch: ['Currency/chaos'], alerts: [], saved_searches: [], currency_display: 'adaptive', ui_scale: 0, waystone_bad: ['monsters deal #% extra damage as fire'], my_items: {}, whisper_alerts: true, whisper_pos: null,
   filter_auto: false, filter_dir: '',
-  filter_profiles: [{ name: 'Melee', sources: ['Sunder Titan - Maps.filter'], skip: [], shapes: { Currency: 'Circle', Runes: 'Diamond', UniqueArmours: 'Star' }, tiers: [
+  filter_profiles: [{ name: 'Melee', sources: ['Sunder Titan - Maps.filter'], strict: '', skip: [], shapes: { Currency: 'Circle', Runes: 'Diamond', UniqueArmours: 'Star' }, tiers: [
     { name: 'Mirror tier', min: 50, unit: 'div', cat: '', font: 45, text: [255, 0, 0, 255], border: [255, 0, 0, 255], bg: [255, 255, 255, 255], sound: 6, volume: 300, custom_sound: '', beam: 'Red', beam_temp: false, icon_size: 0, icon_color: 'Red', icon_shape: 'Star' },
     { name: 'Divine+', min: 1, unit: 'div', cat: '', font: 45, text: [0, 0, 0, 255], border: [0, 0, 0, 255], bg: [240, 140, 30, 255], sound: 1, volume: 300, custom_sound: '', beam: 'Orange', beam_temp: false, icon_size: 1, icon_color: 'Orange', icon_shape: 'Star' },
     { name: 'Decent', min: 10, unit: 'ex', cat: '', font: 40, text: [255, 210, 80, 255], border: [255, 210, 80, 255], bg: [40, 25, 0, 240], sound: 2, volume: 200, custom_sound: '', beam: 'Yellow', beam_temp: true, icon_size: 2, icon_color: 'Yellow', icon_shape: 'Circle' },
@@ -195,12 +195,14 @@ export async function mock(cmd: string, args?: Record<string, unknown>): Promise
     case 'pick_filter_dir': return null;
     case 'filter_info': return { dir: 'C:\\Users\\you\\Documents\\My Games\\Path of Exile 2', files: ['Sunder Titan - Campaign.filter', 'Sunder Titan - Maps.filter', 'Warbringer - Maps.filter'], status: null, rejected: 'Sunder Titan - Maps (ExileKit).filter', sounds: ['divine.mp3', ...mockSounds.keys()],
       colors: ['Red', 'Green', 'Blue', 'Brown', 'White', 'Yellow', 'Cyan', 'Grey', 'Orange', 'Pink', 'Purple'],
-      shapes: ['Circle', 'Diamond', 'Hexagon', 'Square', 'Star', 'Triangle', 'Cross', 'Moon', 'Raindrop', 'Kite', 'Pentagon', 'UpsideDownHouse'] };
-    case 'filter_preview': return [
-      [{ base: 'Divine Orb', kind: 'stack', level: null, name: 'Divine Orb', ex: 78.7, category: 'Currency' }, { base: 'Flanged Mace', kind: 'unique', level: null, name: "Chernobog's Pillar", ex: 120, category: 'Weapons' }],
+      shapes: ['Circle', 'Diamond', 'Hexagon', 'Square', 'Star', 'Triangle', 'Cross', 'Moon', 'Raindrop', 'Kite', 'Pentagon', 'UpsideDownHouse'],
+      levels: [['Soft', 0], ['Regular', 0.1], ['Semi-Strict', 0.3], ['Strict', 1], ['Very Strict', 3], ['Uber Strict', 5], ['Uber Plus Strict', 10]],
+      source_levels: { 'Sunder Titan - Campaign.filter': 1, 'Sunder Titan - Maps.filter': 3 } };
+    case 'filter_preview': return { hidden: settings.filter_profiles[0].strict ? [{ base: 'Orb of Alchemy', kind: 'stack', level: null, name: 'Orb of Alchemy', ex: 1.2, category: 'Currency' }] : [], tiers: [
+      [{ base: 'Divine Orb', kind: 'stack', level: null, name: 'Divine Orb', ex: 78.7, category: 'Currency' }, { base: 'Flanged Mace', kind: 'unique', level: null, name: "Chernobog's Pillar", ex: 120, category: 'Weapons', gamble: true }],
       [{ base: 'Uncut Skill Gem', kind: 'gem', level: 20, name: 'Uncut Skill Gem (Level 20)', ex: 69, category: 'Uncut Gems' }, { base: 'Omen of Chance', kind: 'stack', level: null, name: 'Omen of Chance', ex: 22, category: 'Omens' }],
       [{ base: 'Chaos Orb', kind: 'stack', level: null, name: 'Chaos Orb', ex: 4.3, category: 'Currency' }],
-    ];
+    ] };
     default: return null;
   }
 }

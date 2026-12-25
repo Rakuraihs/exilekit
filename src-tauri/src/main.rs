@@ -686,14 +686,7 @@ async fn build_filter(app: &AppHandle) -> Result<Vec<String>, String> {
                     ));
                     continue;
                 }
-                match filter::write(
-                    &snap,
-                    &dir.join(name),
-                    &p.tiers,
-                    &p.skip,
-                    &p.shapes,
-                    known.as_ref(),
-                ) {
+                match filter::write(&snap, &dir.join(name), p, known.as_ref()) {
                     Ok(o) => written.push(
                         o.file_name()
                             .unwrap_or_default()
@@ -757,6 +750,9 @@ struct FilterInfo {
     status: Option<FilterStatus>,
     colors: &'static [&'static str],
     shapes: &'static [&'static str],
+    /// FilterBlade's strictness levels (name, price floor in Exalted), and the level each NeverSink filter says it has.
+    levels: &'static [(&'static str, f64)],
+    source_levels: std::collections::BTreeMap<String, usize>,
     /// Audio files in the filter folder, usable as a tier's custom sound.
     sounds: Vec<String>,
     /// The ExileKit filter Path of Exile 2 last failed to load, if any.
@@ -766,8 +762,17 @@ struct FilterInfo {
 #[tauri::command]
 fn filter_info(app: AppHandle, st: State<'_, AppState>) -> FilterInfo {
     let dir = filter_dir(&app).ok();
+    let files = dir.as_deref().map(filter::list).unwrap_or_default();
     FilterInfo {
-        files: dir.as_deref().map(filter::list).unwrap_or_default(),
+        levels: &filter::LEVELS,
+        source_levels: files
+            .iter()
+            .filter_map(|f| {
+                let t = std::fs::read_to_string(dir.as_ref()?.join(f)).ok()?;
+                Some((f.clone(), filter::source_level(&t)?))
+            })
+            .collect(),
+        files,
         sounds: dir.as_deref().map(filter::sounds).unwrap_or_default(),
         rejected: dir.as_deref().and_then(filter::rejected),
         dir: dir.map(|d| d.display().to_string()),
@@ -779,15 +784,22 @@ fn filter_info(app: AppHandle, st: State<'_, AppState>) -> FilterInfo {
 
 /// Which items land in each tier of a profile at today's prices (same order as its tiers).
 #[tauri::command]
-fn filter_preview(app: AppHandle, profile: usize) -> Vec<Vec<filter::Entry>> {
+fn filter_preview(app: AppHandle, profile: usize) -> filter::Groups {
     let s = settings(&app);
     let (Some(p), Some(snap)) = (
         s.filter_profiles.get(profile),
         app.state::<AppState>().econ.snapshot(),
     ) else {
-        return Vec::new();
+        return filter::Groups::default();
     };
-    filter::groups(&snap, &p.tiers, &p.skip)
+    // "auto" can differ per filter; the preview shows the profile's first one.
+    let source = p
+        .sources
+        .first()
+        .filter(|n| p.strict == "auto" && !n.contains(['/', '\\']))
+        .and_then(|n| std::fs::read_to_string(filter_dir(&app).ok()?.join(n)).ok())
+        .unwrap_or_default();
+    filter::groups(&snap, p, filter::strict_level(&p.strict, &source))
 }
 
 /// The filter-folder path of a custom sound; anything but a bare audio file name is refused.
@@ -1176,7 +1188,9 @@ fn main() {
                     if settings(&h2).close_to_tray {
                         api.prevent_close();
                         if let Some(w) = h2.get_webview_window("main") {
-                            hide_win(&w);
+                            // Not `hide_win`: this window is shown with Tauri's `show()`, which does nothing if Tauri
+                            // was not told it is hidden (the app then could not be opened again).
+                            let _ = w.hide();
                         }
                     }
                 }

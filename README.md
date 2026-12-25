@@ -13,7 +13,8 @@ app (Rust + Tauri).
 - **Trade links**: open the hovered item on the trade site (<kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>E</kbd>) and keep your
   own saved searches.
 - **Price loot filter**: a copy of your own loot filter with price tiers on top (currency, omens, fragments, gems,
-  unique bases), rebuilt automatically when prices update. Your filter file is never changed.
+  unique bases), rebuilt automatically when prices update. Pick a strictness, Soft to Uber Plus Strict as on
+  FilterBlade, to hide cheap drops. Your filter file is never changed.
 - **Price alerts**: a Windows notification when an item goes above/below your price or moves by a %.
 - **Upgrade compare**: mark the gear you wear; any item you price-check for that slot shows what it has more or less.
 - **Waystone check**: mark the waystone mods that are bad for your build once; every waystone you Ctrl+E is flagged.

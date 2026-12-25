@@ -84,7 +84,7 @@ impl History {
             return None;
         }
         let (now, then) = (s[last_i]?, s[then_i]?);
-        (then > 0.0).then(|| (now / then - 1.0) * 100.0)
+        (then > 0.0).then_some((now / then - 1.0) * 100.0)
     }
 }
 

@@ -1,9 +1,10 @@
 //! Price-tier loot filter: ExileKit rules on top of the user's own filter, rebuilt from the hourly prices.
-//! The rules only raise items worth highlighting; everything cheaper falls through to the user's rules unchanged.
+//! The rules raise items worth highlighting; everything cheaper falls through to the user's rules unchanged, unless the
+//! profile sets a strictness: then the copy also hides cheap drops, by price and by FilterBlade's own levels.
 //! The user's filter is only ever read: the result goes to "<name> (ExileKit).filter" next to it.
 
 use crate::econ::Snapshot;
-use crate::settings::Tier;
+use crate::settings::{FilterProfile, Tier};
 use serde::Serialize;
 use std::collections::{BTreeMap, BTreeSet, HashSet};
 use std::path::{Path, PathBuf};
@@ -18,6 +19,9 @@ const MIN_LISTINGS: u32 = 5;
 const GOLD_PILES: [u32; 3] = [0, 2000, 5000];
 /// A white (normal) base is worth chancing when its most valuable unique reaches this many Divine.
 const CHANCE_DIV: f64 = 1.0;
+/// Text and border of a gamble base's label: its best unique is worth `CHANCE_DIV` or more, but a cheaper-tier unique
+/// shares the base and the game can't tell them apart on the ground. Sound, beam and icon stay the tier's own.
+const GAMBLE: [u8; 4] = [255, 150, 30, 255];
 /// The top base of each gear slot, from game data (`scripts/crafting-bases.mjs`): white ones at a high item level
 /// are what crafters look for. Not priced (poe.ninja has no base prices in PoE2), only marked.
 const CRAFTING_BASES: &str = include_str!("crafting-bases.txt");
@@ -25,6 +29,21 @@ const CRAFTING_BASES: &str = include_str!("crafting-bases.txt");
 const CRAFT_ILVL: [(u32, &str); 2] = [(82, "82+"), (75, "75-81")];
 /// What a bottom (0) tier catches when poe.ninja has no usable price: class names as the game's own filters use them.
 const ANY_CURRENCY: &str = "\"Stackable Currency\" \"Omen\" \"Augment\" \"Incubators\" \"Map Fragments\" \"Tablet\" \"Wombgifts\" \"Pinnacle Keys\" \"Vault Keys\" \"Expedition Logbook\"";
+/// Which NeverSink/FilterBlade rules each strictness level switches on (`scripts/filterblade-strictness.mjs`).
+const STRICTNESS: &str = include_str!("filterblade-strictness.txt");
+/// FilterBlade's strictness levels, and the price in Exalted below which ExileKit hides a stackable at that level.
+// ponytail: fixed floors, a per-profile floor if a league's Exalted price drifts far from the 2026-12 one.
+pub const LEVELS: [(&str, f64); 7] = [
+    ("Soft", 0.0),
+    ("Regular", 0.1),
+    ("Semi-Strict", 0.3),
+    ("Strict", 1.0),
+    ("Very Strict", 3.0),
+    ("Uber Strict", 5.0),
+    ("Uber Plus Strict", 10.0),
+];
+/// Never hidden by price: other prices are counted in it.
+const ALWAYS_SHOWN: &str = "Exalted Orb";
 /// The game rejects a filter with any other beam/icon colour or icon shape.
 pub const COLORS: [&str; 11] = [
     "Red", "Green", "Blue", "Brown", "White", "Yellow", "Cyan", "Grey", "Orange", "Pink", "Purple",
@@ -56,6 +75,8 @@ pub struct Entry {
     pub name: String,
     pub ex: f64,
     pub category: String,
+    /// A unique base that can also drop a unique of a lower tier.
+    pub gamble: bool,
     /// The category's poe.ninja type, which picks the minimap icon shape.
     #[serde(skip)]
     pub cat_type: String,
@@ -89,11 +110,27 @@ fn ladder(tiers: &[Tier], ord: &[usize], cat: &str) -> Vec<usize> {
     }
 }
 
+/// Today's items per tier, and the ones the strictness hides.
+#[derive(Serialize, Default)]
+pub struct Groups {
+    pub tiers: Vec<Vec<Entry>>,
+    pub hidden: Vec<Entry>,
+}
+
 /// Items per tier (same order as `tiers`), most valuable first. Each item goes to the highest tier of its
 /// category's ladder that it reaches; items below every tier are left out, so the user's own filter keeps them.
 /// With a bottom tier (General from 0) thinly traded items are priced too: otherwise the catch-alls would give a
 /// rare chase item the quiet bottom look over the source filter's loud rule.
-pub fn groups(snap: &Snapshot, tiers: &[Tier], skip: &[String]) -> Vec<Vec<Entry>> {
+/// With a strictness `level`, items under its price floor reach no tier; the ones safe to hide come back in `hidden`:
+/// stackables with a real price. Uniques (a cheap one can share its base with a chase one), gems and thinly traded
+/// items are left to the source filter.
+pub fn groups(snap: &Snapshot, p: &FilterProfile, level: Option<usize>) -> Groups {
+    let (tiers, skip) = (&p.tiers, &p.skip);
+    // Without an Exalted rate every price reads as 0: hide nothing then.
+    let floor = level
+        .filter(|_| snap.rates.exalted > 0.0)
+        .map_or(0.0, |l| LEVELS[l].1);
+    let mut hidden = Vec::new();
     let rate = snap.rates.exalted;
     let ord = order(tiers, rate);
     let cover = ord
@@ -108,7 +145,8 @@ pub fn groups(snap: &Snapshot, tiers: &[Tier], skip: &[String]) -> Vec<Vec<Entry
     {
         let lad = ladder(tiers, &ord, &c.kind_type);
         let pick = |ex: f64| lad.iter().copied().find(|&i| ex >= tiers[i].floor_ex(rate));
-        let mut uniques: BTreeMap<String, Entry> = BTreeMap::new();
+        // Per base: its most valuable unique, and the price of its cheapest one.
+        let mut uniques: BTreeMap<String, (Entry, f64)> = BTreeMap::new();
         for i in &c.items {
             if i.name.contains(['"', '\n', '\r']) {
                 continue;
@@ -121,37 +159,136 @@ pub fn groups(snap: &Snapshot, tiers: &[Tier], skip: &[String]) -> Vec<Vec<Entry
                 name: i.name.clone(),
                 ex,
                 category: c.label.clone(),
+                gamble: false,
                 cat_type: c.kind_type.clone(),
             };
             if c.kind == "stash" {
                 if let Some(b) = i.base.as_ref().filter(|b| {
                     (cover || i.listings.unwrap_or(0) >= MIN_LISTINGS) && !b.contains('"')
                 }) {
-                    if uniques.get(b).is_none_or(|e| e.ex < ex) {
-                        uniques.insert(b.clone(), entry(b.clone(), "unique", None));
-                    }
+                    let low = uniques.get(b).map_or(ex, |(_, low)| low.min(ex));
+                    let best = uniques
+                        .remove(b)
+                        .map(|(e, _)| e)
+                        .filter(|e| e.ex >= ex)
+                        .unwrap_or_else(|| entry(b.clone(), "unique", None));
+                    uniques.insert(b.clone(), (best, low));
                 }
                 continue;
             }
-            if !cover && i.volume.unwrap_or(0.0) < MIN_VOLUME_DIV {
+            let traded = i.volume.unwrap_or(0.0) >= MIN_VOLUME_DIV;
+            if !cover && !traded {
                 continue;
             }
             let e = match gem.captures(&i.name) {
                 Some(g) => entry(g[1].to_string(), "gem", g[2].parse().ok()),
                 None => entry(i.name.clone(), "stack", None),
             };
-            if let Some(t) = pick(ex) {
+            // Prices are stored in Divine, so an item at the floor can come out a hair under it.
+            if ex < floor * 0.999 && i.name != ALWAYS_SHOWN {
+                if traded && e.kind == "stack" {
+                    hidden.push(e);
+                }
+            } else if let Some(t) = pick(ex) {
                 out[t].push(e);
             }
         }
-        for e in uniques.into_values() {
+        for (mut e, low) in uniques.into_values() {
+            if e.ex < floor * 0.999 {
+                continue;
+            }
             if let Some(t) = pick(e.ex) {
+                e.gamble = e.ex >= CHANCE_DIV * rate && pick(low) != Some(t);
                 out[t].push(e);
             }
         }
     }
-    for g in &mut out {
+    for g in out.iter_mut().chain([&mut hidden]) {
         g.sort_by(|a, b| b.ex.total_cmp(&a.ex));
+    }
+    Groups { tiers: out, hidden }
+}
+
+/// The strictness level a NeverSink/FilterBlade filter says it has ("# TYPE:     3-STRICT").
+pub fn source_level(source: &str) -> Option<usize> {
+    source
+        .lines()
+        .find_map(|l| l.strip_prefix("# TYPE:"))
+        .and_then(|t| t.trim().split('-').next()?.parse().ok())
+        .filter(|l| *l < LEVELS.len())
+}
+
+/// The level a profile's strictness setting means for this source: None = off, "auto" = the source's own level.
+pub fn strict_level(setting: &str, source: &str) -> Option<usize> {
+    match setting {
+        "auto" => Some(source_level(source).unwrap_or(0)),
+        n => n.parse().ok().filter(|l| *l < LEVELS.len()),
+    }
+}
+
+/// A FilterBlade filter moved to another strictness level: the rules that differ between the two levels are switched
+/// on, off or to Hide, as FilterBlade does. A rule the user changed themselves is left as it is. A filter that doesn't
+/// say its level is returned unchanged.
+fn restrict(source: &str, to: usize) -> String {
+    let Some(from) = source_level(source).filter(|f| *f != to) else {
+        return source.to_string();
+    };
+    let table: BTreeMap<&str, &[u8]> = STRICTNESS
+        .lines()
+        .filter(|l| !l.starts_with('#'))
+        .filter_map(|l| l.split_once(' '))
+        .map(|(s, k)| (k, s.as_bytes()))
+        .collect();
+    let mut out = String::with_capacity(source.len());
+    // The new state of the block being copied; None = copy as is.
+    let mut now: Option<u8> = None;
+    let mut was_off = false;
+    for line in source.split_inclusive('\n') {
+        let bare = line.strip_prefix('#').unwrap_or(line);
+        let word = bare.split_whitespace().next().unwrap_or("");
+        if !bare.starts_with([' ', '\t']) && matches!(word, "Show" | "Hide" | "Minimal") {
+            was_off = bare.len() < line.len();
+            let state = if was_off { b'-' } else { word.as_bytes()[0] };
+            let tag = bare
+                .split_whitespace()
+                .filter(|w| w.starts_with('$'))
+                .collect::<Vec<_>>()
+                .join(" ");
+            now = table
+                .get(tag.as_str())
+                .filter(|s| s[from] == state && s[to] != state)
+                .map(|s| s[to]);
+            match now {
+                Some(b'-') => out += &format!("#{line}"),
+                Some(b'H') => out += &format!("Hide{}", &bare[word.len()..]),
+                Some(_) => out += &format!("Show{}", &bare[word.len()..]),
+                None => out += line,
+            }
+            continue;
+        }
+        // A blank line or a section comment ends the block; "#\tRarity Rare" is one of its lines, switched off.
+        let commented = bare.len() < line.len();
+        if line.trim().is_empty()
+            || commented && !bare.starts_with(['\t']) && !bare.starts_with("  ")
+        {
+            now = None;
+        }
+        match now {
+            Some(b'-') => out += &format!("#{line}"),
+            // A hidden item must not beep, beam or show on the minimap.
+            Some(b'H')
+                if [
+                    "PlayAlertSound",
+                    "CustomAlertSound",
+                    "PlayEffect",
+                    "MinimapIcon",
+                ]
+                .iter()
+                .any(|k| bare.trim_start().starts_with(k)) => {}
+            Some(_) if was_off => out += bare,
+            // A condition the user commented out in a rule that was on stays commented out.
+            _ => out += line,
+        }
     }
     out
 }
@@ -218,14 +355,17 @@ pub fn build(
     snap: &Snapshot,
     source: &str,
     source_name: &str,
-    tiers: &[Tier],
-    skip: &[String],
-    shapes: &BTreeMap<String, String>,
+    p: &FilterProfile,
     known: Option<&HashSet<String>>,
 ) -> String {
+    let (tiers, skip, shapes) = (&p.tiers, &p.skip, &p.shapes);
+    let level = strict_level(&p.strict, source);
     let ok = |b: &str| known.is_none_or(|k| k.contains(b));
-    let mut g = groups(snap, tiers, skip);
-    for v in &mut g {
+    let Groups {
+        tiers: mut g,
+        mut hidden,
+    } = groups(snap, p, level);
+    for v in g.iter_mut().chain([&mut hidden]) {
         v.retain(|e| ok(&e.base));
     }
     let rate = snap.rates.exalted;
@@ -240,11 +380,12 @@ pub fn build(
     let bottom = asc
         .first()
         .copied()
-        .filter(|&i| tiers[i].floor_ex(rate) <= 0.0);
+        // A strictness leaves unpriced and cheap items to the source filter instead of showing them all.
+        .filter(|&i| level.is_none() && tiers[i].floor_ex(rate) <= 0.0);
     let mut out = format!(
         "# ExileKit price tiers: generated from poe.ninja prices ({}, league {}).\n\
          # Rebuilt automatically when prices change. Edit \"{source_name}\" or the tiers in ExileKit: this file is overwritten.\n\
-         # Tiers: {}. {}\n\n",
+         # Tiers: {}. {}\n{}\n",
         snap.updated_at,
         snap.league,
         ord.iter().map(|&i| label(&tiers[i])).collect::<Vec<_>>().join(", "),
@@ -252,7 +393,11 @@ pub fn build(
             "Every currency, unique and gem gets at least the lowest tier's look.".to_string()
         } else {
             format!("Cheaper items fall through to the rules of \"{source_name}\" below.")
-        }
+        },
+        level.map_or(String::new(), |l| format!(
+            "# Strictness: {}. Stackables under {} ex are hidden in maps.\n",
+            LEVELS[l].0, LEVELS[l].1
+        ))
     );
     for &i in &ord {
         let (t, l) = (&tiers[i], label(&tiers[i]));
@@ -276,16 +421,33 @@ pub fn build(
             for (base, level) in gems {
                 out += &format!("Show # ExileKit {l}: {base} level {level}\n\tGemLevel == {level}\n\tBaseType == \"{base}\"\n{look}\n");
             }
-            if of("unique").next().is_some() {
-                out += &format!(
-                    "Show # ExileKit {l}: unique {cl}, by the most valuable unique on the base\n\tRarity Unique\n\tBaseType == {}\n{look}\n",
-                    quoted(of("unique").map(|e| &e.base))
-                );
+            let unsure = Tier {
+                text: GAMBLE,
+                border: GAMBLE,
+                bg: [0, 0, 0, 255],
+                ..t.clone()
+            };
+            for (gamble, what, look) in [
+                (false, "by the most valuable unique on the base", &look),
+                (
+                    true,
+                    "a gamble: a cheaper unique shares the base",
+                    &style(&unsure, shapes.get(ct)),
+                ),
+            ] {
+                let bases = || of("unique").filter(|e| e.gamble == gamble).map(|e| &e.base);
+                if bases().next().is_some() {
+                    out += &format!(
+                        "Show # ExileKit {l}: unique {cl}, {what}\n\tRarity Unique\n\tBaseType == {}\n{look}\n",
+                        quoted(bases())
+                    );
+                }
             }
         }
     }
     let on = |group: &str| !skip.iter().any(|s| s == group);
-    let piles = if on("Gold") {
+    // With a strictness, gold follows FilterBlade's own pile sizes for that level.
+    let piles = if on("Gold") && level.is_none() {
         &GOLD_PILES[usize::from(bottom.is_none())..]
     } else {
         &[][..]
@@ -311,7 +473,9 @@ pub fn build(
         .filter_map(|i| i.base.as_ref())
         .filter(|b| !b.contains('"') && ok(b))
         .collect();
-    if !chance.is_empty() && on("ChanceBases") {
+    // From Very Strict on, white bases are left to the source filter.
+    let whites = level.is_none_or(|l| l < 4);
+    if whites && !chance.is_empty() && on("ChanceBases") {
         let green = Tier {
             font: 40,
             text: [125, 255, 89, 255],
@@ -333,8 +497,14 @@ pub fn build(
         .filter(|l| !l.is_empty() && !l.starts_with('#') && ok(l))
         .map(str::to_string)
         .collect();
-    if on("CraftingBases") && !crafting.is_empty() {
-        for (k, (ilvl, what)) in CRAFT_ILVL.iter().enumerate() {
+    if whites && on("CraftingBases") && !crafting.is_empty() {
+        // Strict keeps only the best item level.
+        let looks = if level == Some(3) {
+            1
+        } else {
+            CRAFT_ILVL.len()
+        };
+        for (k, (ilvl, what)) in CRAFT_ILVL.iter().take(looks).enumerate() {
             let look = Tier {
                 font: if k == 0 { 40 } else { 34 },
                 text: [255, 255, 255, 255],
@@ -374,8 +544,24 @@ pub fn build(
             out += &format!("Show # ExileKit {l}: any other {what}\n\t{rule}\n{look}\n");
         }
     }
+    // Cheap stackables, by the smallest stack worth the floor: a stack that big stays with the source filter.
+    let mut cheap: BTreeMap<u32, Vec<&String>> = BTreeMap::new();
+    for e in &hidden {
+        let floor = level.map_or(0.0, |l| LEVELS[l].1);
+        cheap
+            .entry((floor / e.ex).ceil() as u32)
+            .or_default()
+            .push(&e.base);
+    }
+    for (stack, bases) in cheap {
+        out += &format!(
+            "Hide # ExileKit strictness: a stack under {stack} is worth too little\n\tAreaLevel >= 65\n\tStackSize < {stack}\n\tBaseType == {}\n\n",
+            quoted(bases.into_iter())
+        );
+    }
     out += "# ---------------------------------------------------------------------------------------------\n\n";
     let source = source.trim_start_matches('\u{feff}');
+    let source = &level.map_or_else(|| source.to_string(), |l| restrict(source, l));
     match known {
         // A base the price data lists as an item but the trade site no longer knows was renamed or removed
         // by a patch: the source filter (e.g. an older FilterBlade download) would make the game reject it all.
@@ -520,9 +706,7 @@ pub fn output_path(source: &Path) -> Result<PathBuf, String> {
 pub fn write(
     snap: &Snapshot,
     source: &Path,
-    tiers: &[Tier],
-    skip: &[String],
-    shapes: &BTreeMap<String, String>,
+    p: &FilterProfile,
     known: Option<&HashSet<String>>,
 ) -> Result<PathBuf, String> {
     let out = output_path(source)?;
@@ -532,7 +716,7 @@ pub fn write(
         .file_name()
         .and_then(|n| n.to_str())
         .unwrap_or_default();
-    let new = build(snap, &text, name, tiers, skip, shapes, known);
+    let new = build(snap, &text, name, p, known);
     if std::fs::read_to_string(&out).is_ok_and(|old| old == new) {
         return Ok(out);
     }
@@ -710,9 +894,7 @@ mod tests {
             &snap(),
             "\u{feff}Show # mine\n\tRarity Rare\n",
             "Mine.filter",
-            &tiers(),
-            &[],
-            &crate::settings::default_shapes(),
+            &prof(&tiers(), &[]),
             None,
         );
         // 80 ex per div: Divine 80 ex and the level 20 gem 96 ex reach "Divine+" (1 div), the Viper Cap's best unique
@@ -743,6 +925,46 @@ mod tests {
     }
 
     #[test]
+    fn a_base_shared_with_a_cheaper_unique_is_a_gamble() {
+        let mut s = snap();
+        s.categories[2].items = vec![
+            item("Bristleboar", 0.003, None, Some("Leather Vest"), Some(7000)),
+            item("The Wanderer", 7.9, None, Some("Leather Vest"), Some(800)),
+            item("Alone", 8.0, None, Some("Garment"), Some(20)),
+            item("Twin A", 9.0, None, Some("Wraps"), Some(20)),
+            item("Twin B", 7.0, None, Some("Wraps"), Some(20)),
+            item("Cheap", 0.003, None, Some("Viper Cap"), Some(50)),
+            item("Decent", 0.3, None, Some("Viper Cap"), Some(20)), // under 1 div: not worth its own look
+        ];
+        let f = build(&s, "", "Mine.filter", &prof(&tiers(), &[]), None);
+        let block = |base: &str| {
+            let hits: Vec<&str> = f
+                .split("\n\n")
+                .filter(|b| b.contains("Rarity Unique") && b.contains(base))
+                .collect();
+            assert_eq!(hits.len(), 1, "{base} is in one unique block");
+            hits[0]
+        };
+        let (vest, sure) = (block("\"Leather Vest\""), block("\"Garment\""));
+        assert!(vest.contains("a gamble") && vest.contains("SetTextColor 255 150 30 255"));
+        assert!(!sure.contains("a gamble") && sure.contains("\"Wraps\""));
+        assert!(!block("\"Viper Cap\"").contains("a gamble"));
+        // Only the label differs: the gamble may still be the chase item.
+        let loud = |b: &str| {
+            b.lines()
+                .filter(|l| {
+                    ["PlayAlertSound", "PlayEffect", "MinimapIcon"]
+                        .iter()
+                        .any(|k| l.contains(k))
+                })
+                .map(String::from)
+                .collect::<Vec<_>>()
+        };
+        assert!(!loud(vest).is_empty());
+        assert_eq!(loud(vest), loud(sure));
+    }
+
+    #[test]
     fn bottom_tier_covers_every_currency_unique_gem_gold_and_chance_bases() {
         let mut t = tiers();
         let low = Tier {
@@ -755,15 +977,7 @@ mod tests {
         s.categories[2]
             .items
             .push(item("Belt Prize", 2.0, None, Some("Heavy Belt"), Some(30)));
-        let f = build(
-            &s,
-            "Show # mine\n",
-            "Mine.filter",
-            &t,
-            &[],
-            &crate::settings::default_shapes(),
-            None,
-        );
+        let f = build(&s, "Show # mine\n", "Mine.filter", &prof(&t, &[]), None);
         let src = f.find("Show # mine").unwrap();
         // Priced items under every other tier land in the bottom tier; thinly traded ones are priced too (Regal Shard
         // 1 div, Rare Find 5 div), so the catch-alls never give them the quiet look.
@@ -812,15 +1026,7 @@ mod tests {
                 && f[c82..c75].contains("\"Warlord Cuirass\"")
         );
         // Without a bottom tier: no catch-alls, and the smallest gold piles keep the source's look.
-        let f = build(
-            &snap(),
-            "",
-            "Mine.filter",
-            &tiers(),
-            &[],
-            &crate::settings::default_shapes(),
-            None,
-        );
+        let f = build(&snap(), "", "Mine.filter", &prof(&tiers(), &[]), None);
         assert!(
             !f.contains("any other") && !f.contains("pile of 0+") && f.contains("pile of 2000+")
         );
@@ -834,9 +1040,7 @@ mod tests {
             &s,
             "",
             "Mine.filter",
-            &crate::settings::default_tiers(),
-            &off,
-            &crate::settings::default_shapes(),
+            &prof(&crate::settings::default_tiers(), &off),
             None,
         );
         assert!(
@@ -867,13 +1071,134 @@ mod tests {
             &snap(),
             "",
             "Mine.filter",
-            &tiers(),
-            &[],
-            &crate::settings::default_shapes(),
+            &prof(&tiers(), &[]),
             Some(&known),
         );
         assert!(f.contains("\"Divine Orb\"") && f.contains("\"Viper Cap\""));
         assert!(!f.contains("\"Chaos Orb\""));
+    }
+
+    fn prof(tiers: &[Tier], skip: &[String]) -> FilterProfile {
+        FilterProfile {
+            tiers: tiers.to_vec(),
+            skip: skip.to_vec(),
+            ..Default::default()
+        }
+    }
+
+    #[test]
+    fn strictness_hides_cheap_stackables_and_drops_the_catch_alls() {
+        let mut s = snap();
+        s.categories[0]
+            .items
+            .push(item("Exalted Orb", 1.0 / 80.0, Some(900.0), None, None));
+        let mut p = prof(&crate::settings::default_tiers(), &[]);
+        let off = build(&s, "Show # mine\n", "Mine.filter", &p, None);
+        assert!(!off.contains("\nHide") && off.contains("any other currency"));
+        p.strict = "4".into(); // 3 ex
+        let f = build(&s, "Show # mine\n", "Mine.filter", &p, None);
+        // Alchemy 0.8 ex: hidden in maps unless 4 of them drop together (3.2 ex).
+        assert!(
+            f.contains("\tAreaLevel >= 65\n\tStackSize < 4\n\tBaseType == \"Orb of Alchemy\"\n")
+        );
+        assert_eq!(f.matches("\nHide").count(), 1);
+        // Exalted is never hidden.
+        let hide = f.find("\nHide").unwrap();
+        assert!(f[..hide].contains("\"Exalted Orb\"") && f[..hide].contains("\"Chaos Orb\""));
+        // (Regal Shard's 1 div reaches a tier: a thinly traded item is never hidden, and never loses its tier.)
+        assert!(f[..hide].contains("\"Regal Shard\"") && !f[hide..].contains("Regal Shard"));
+        assert!(!f.contains("any other") && !f.contains("\"Gold\""));
+        s.categories[0].items[3].value = 0.01; // thin and cheap: left to the source
+        assert!(!build(&s, "", "Mine.filter", &p, None).contains("Regal Shard"));
+        // No Exalted rate in the price data: every price reads as 0, nothing may be hidden.
+        let mut none = s.clone();
+        none.rates.exalted = 0.0;
+        assert!(!build(&none, "", "Mine.filter", &p, None).contains("\nHide"));
+        assert!(!f.contains("Rarity Normal") && f.ends_with("Show # mine\n"));
+        // At exactly the floor an item stays.
+        p.strict = "3".into();
+        s.categories[0].items[2].value = 1.0 / 80.0;
+        assert!(!build(&s, "", "Mine.filter", &p, None).contains("\nHide"));
+        // Bases the game doesn't know are left out of the Hide rules too.
+        p.strict = "4".into();
+        let known: HashSet<String> = ["Divine Orb".to_string()].into();
+        assert!(!build(&s, "", "Mine.filter", &p, Some(&known)).contains("\nHide"));
+    }
+
+    #[test]
+    fn strictness_setting_follows_the_source_or_the_picked_level() {
+        let src = "# VERSION:  1.0.3\n# TYPE:     3-STRICT\n";
+        assert_eq!(source_level(src), Some(3));
+        assert_eq!(source_level("# TYPE: 9-X\nShow\n"), None);
+        assert_eq!(strict_level("", src), None);
+        assert_eq!(strict_level("auto", src), Some(3));
+        assert_eq!(strict_level("auto", "Show\n"), Some(0));
+        assert_eq!(strict_level("6", src), Some(6));
+        assert_eq!(strict_level("7", src), None);
+    }
+
+    #[test]
+    fn restrict_switches_only_the_rules_that_differ_between_levels() {
+        let row = |want: &str| {
+            let l = STRICTNESS.lines().find(|l| l.starts_with(want)).unwrap();
+            l.split_once(' ').unwrap().1.to_string()
+        };
+        let (off, hide) = (row("SSSS--- "), row("SSSSHHH "));
+        let src = format!(
+            "# TYPE:     3-STRICT\r\n\r\nShow # %D3 {off} !x\r\n\tRarity Rare\r\n\tSetFontSize 40\r\n\r\nShow # {hide} !x\r\n\tPlayAlertSound 2 300\r\n\tRarity Magic\r\n\r\n# note\r\nShow # mine\r\n\tPlayAlertSound 1 300\r\n"
+        );
+        let f = restrict(&src, 4);
+        assert!(f.contains(&format!(
+            "#Show # %D3 {off} !x\r\n#\tRarity Rare\r\n#\tSetFontSize 40\r\n\r\n"
+        )));
+        assert!(f.contains(&format!(
+            "Hide # {hide} !x\r\n\tRarity Magic\r\n\r\n# note\r\n"
+        )));
+        assert!(f.ends_with("Show # mine\r\n\tPlayAlertSound 1 300\r\n"));
+        assert_eq!(restrict(&src, 3), src);
+        // Back down again, from the stricter file.
+        let strict = f.replace("3-STRICT", "4-VERY-STRICT");
+        assert!(
+            restrict(&strict, 3).contains(&format!("\nShow # %D3 {off} !x\r\n\tRarity Rare\r\n"))
+        );
+        // A rule the user switched off themselves stays off; a filter without a level is left alone.
+        let mine = src.replace(&format!("Show # {hide}"), &format!("#Show # {hide}"));
+        assert!(restrict(&mine, 4).contains(&format!("#Show # {hide}")));
+        assert_eq!(restrict("Show # mine\n", 6), "Show # mine\n");
+        // Lines indented with spaces belong to the block too, and a condition the user commented out stays out.
+        let own = format!("# TYPE: 3-STRICT\nShow # {off}\n    Rarity Rare\n\nShow # {hide}\n#\tItemLevel >= 80\n\tRarity Magic\n");
+        let f = restrict(&own, 4);
+        assert!(f.contains(&format!("#Show # {off}\n#    Rarity Rare\n\n")));
+        assert!(f.ends_with(&format!(
+            "Hide # {hide}\n#\tItemLevel >= 80\n\tRarity Magic\n"
+        )));
+    }
+
+    /// EXILEKIT_LEVELS=<folder with NeverSink's seven levels as 0.filter ... 6.filter> cargo test -- --ignored every_level
+    #[test]
+    #[ignore]
+    fn every_level_turns_into_every_other_one() {
+        let dir = std::env::var("EXILEKIT_LEVELS").unwrap();
+        // The rules in force: active lines without looks (a published Hide has fewer) and comments.
+        let rules = |t: &str| {
+            t.lines()
+                .map(|l| l.trim_end().to_string())
+                .filter(|l| !l.is_empty() && !l.starts_with('#'))
+                .filter(|l| {
+                    !["\tPlayAlertSound", "\tPlayEffect", "\tMinimapIcon"]
+                        .iter()
+                        .any(|k| l.starts_with(k))
+                })
+                .collect::<Vec<_>>()
+        };
+        let all: Vec<String> = (0..7)
+            .map(|i| std::fs::read_to_string(format!("{dir}/{i}.filter")).unwrap())
+            .collect();
+        for from in &all {
+            for (to, want) in all.iter().enumerate() {
+                assert_eq!(rules(&restrict(from, to)), rules(want), "to {to}");
+            }
+        }
     }
 
     /// The default ladder without its bottom tier, so cheaper items fall through.
@@ -888,7 +1213,7 @@ mod tests {
     fn groups_follow_tier_floors_in_any_order_and_skip_categories() {
         let mut t = tiers();
         t.reverse(); // the user's list order must not matter
-        let g = groups(&snap(), &t, &["UncutGems".into()]);
+        let g = groups(&snap(), &prof(&t, &["UncutGems".into()]), None).tiers;
         let names = |i: usize| g[i].iter().map(|e| e.name.as_str()).collect::<Vec<_>>();
         assert_eq!(names(3), ["Divine Orb"]); // Divine+ (1 div), same place reversed
         assert_eq!(names(1), ["Rich Cap"]); // Decent: the base's best unique sets its tier
@@ -906,7 +1231,7 @@ mod tests {
             cat: "Currency".into(),
             ..Default::default()
         });
-        let g = groups(&snap(), &t, &[]);
+        let g = groups(&snap(), &prof(&t, &[]), None).tiers;
         let names = |i: usize| g[i].iter().map(|e| e.name.as_str()).collect::<Vec<_>>();
         assert_eq!(names(7), ["Divine Orb"]);
         assert!(
@@ -978,7 +1303,8 @@ mod tests {
     }
 
     /// Real data: EXILEKIT_SNAPSHOT=all.json EXILEKIT_FILTER=<copy of a filter> [EXILEKIT_ITEMS=<trade data/items
-    /// json>] cargo test -- --ignored live_filter
+    /// json>] [EXILEKIT_SETTINGS=<copy of a settings.json: its first profile's tiers>] [EXILEKIT_STRICT=4]
+    /// cargo test -- --ignored live_filter
     #[test]
     #[ignore]
     fn live_filter() {
@@ -997,12 +1323,15 @@ mod tests {
                 .filter_map(|e| e["type"].as_str().map(String::from))
                 .collect()
         });
+        let mut p = std::env::var("EXILEKIT_SETTINGS").map_or_else(
+            |_| prof(&tiers(), &[]),
+            |f| crate::settings::Settings::load(Path::new(&f)).filter_profiles[0].clone(),
+        );
+        p.strict = std::env::var("EXILEKIT_STRICT").unwrap_or_default();
         let out = write(
             &snap,
             Path::new(&std::env::var("EXILEKIT_FILTER").unwrap()),
-            &tiers(),
-            &[],
-            &crate::settings::default_shapes(),
+            &p,
             known.as_ref(),
         )
         .unwrap();

@@ -112,6 +112,9 @@ pub struct FilterProfile {
     pub tiers: Vec<Tier>,
     /// Category types (poe.ninja "type") left out.
     pub skip: Vec<String>,
+    /// FilterBlade-style strictness: "" = off (every item the tiers cover is shown), "auto" = the source filter's own
+    /// level, "0" (Soft) - "6" (Uber Plus Strict).
+    pub strict: String,
     /// Minimap icon shape per category type; the tier sets the icon's colour and size. Missing: the tier's shape.
     #[serde(default = "default_shapes")]
     pub shapes: BTreeMap<String, String>,
@@ -157,6 +160,7 @@ impl Default for FilterProfile {
             sources: Vec::new(),
             tiers: default_tiers(),
             skip: Vec::new(),
+            strict: String::new(),
             shapes: default_shapes(),
         }
     }
@@ -518,6 +522,10 @@ mod tests {
         std::fs::write(&p, one.replace("PLACEHOLDER", "")).unwrap();
         let l = Settings::load(&p);
         assert_eq!(l.rev, REV);
+        assert_eq!(
+            l.filter_profiles[0].strict, "",
+            "strictness is off until picked"
+        );
         let t = &l.filter_profiles[0].tiers;
         assert_eq!(
             (t.len(), t[1].min, t[1].name.as_str()),
