@@ -4,6 +4,24 @@ All notable changes to ExileKit. Format: [Keep a Changelog](https://keepachangel
 
 ## [Unreleased]
 
+## [0.3.9] - 2027-01-01
+
+### Added
+- Price check: each mod has a type dropdown (Explicit, Implicit, Fractured, Desecrated, Crafted...), so a fractured or
+  desecrated roll can be searched as a normal one. Explicit finds all of them.
+- Price check: "Only ... items" boxes for corrupted, twice corrupted, sanctified, mirrored, Foreseeing and Cultivated
+  Vaal items. "Search as normal item" turns these off and makes every special mod explicit, then searches again.
+
+### Fixed
+- Price check: corruption enchantments and instilled passives are searched as enchants, not explicit mods, and a
+  corrupted item's enchant starts ticked.
+- Price check: "Twice Corrupted" counts as corrupted, and "Fractured Item" is no longer read as a mod.
+
+### Changed
+- Price check: each mod has two lines, its text and then its type, roll and minimum, so nothing is squeezed.
+- Price check: the minimum of each mod is now your item's exact roll (+3 searches 3 or higher), not 90% of it. The
+  maximum stays empty. Settings > Mod filter minimum still lowers it; a saved 90% becomes 100% once.
+
 ## [0.3.8] - 2026-12-25
 
 ### Changed

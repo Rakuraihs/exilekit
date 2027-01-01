@@ -98,8 +98,8 @@ pub struct Settings {
     pub rev: u32,
 }
 
-/// 1: every filter profile covers every item (a General tier from 0).
-pub const REV: u32 = 1;
+/// 1: every filter profile covers every item (a General tier from 0). 2: the mod filter minimum is the item's exact roll.
+pub const REV: u32 = 2;
 
 /// A set of the user's filters that share one price-tier setup.
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
@@ -417,7 +417,7 @@ impl Default for Settings {
                 .map(|(id, _, _, k)| (id.to_string(), k.to_string()))
                 .collect(),
             trade_status: "available".into(),
-            stat_min_pct: 90,
+            stat_min_pct: 100,
             popup_mode: "cursor".into(),
             popup_pos: None,
             restore_clipboard: true,
@@ -480,6 +480,10 @@ impl Settings {
                 }
             }
         }
+        // 90 was the old default; any other value was picked by the user.
+        if s.rev < 2 && s.stat_min_pct == 90 {
+            s.stat_min_pct = 100;
+        }
         s.rev = REV;
         s
     }
@@ -533,6 +537,15 @@ mod tests {
         );
         std::fs::write(&p, one.replace("PLACEHOLDER", r#","rev":1"#)).unwrap();
         assert_eq!(Settings::load(&p).filter_profiles[0].tiers.len(), 1);
+        // The old 90% default becomes the exact roll once; a picked value, or 90 picked later, stays.
+        for (saved, want) in [
+            (r#"{"stat_min_pct":90,"rev":1}"#, 100),
+            (r#"{"stat_min_pct":80,"rev":1}"#, 80),
+            (r#"{"stat_min_pct":90,"rev":2}"#, 90),
+        ] {
+            std::fs::write(&p, saved).unwrap();
+            assert_eq!(Settings::load(&p).stat_min_pct, want);
+        }
         std::fs::remove_dir_all(dir).unwrap();
     }
 }

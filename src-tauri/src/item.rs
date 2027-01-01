@@ -64,6 +64,8 @@ pub struct Item {
     pub sockets: Option<u32>,
     pub waystone_tier: Option<u32>,
     pub corrupted: bool,
+    /// Other special states, by their trade filter id: twice_corrupted, sanctified, mirrored, foreseeing, mutated.
+    pub states: Vec<String>,
     pub unidentified: bool,
     pub props: Props,
     pub mods: Vec<Mod>,
@@ -302,6 +304,21 @@ pub fn parse(text: &str) -> Option<Item> {
                 it.corrupted = true;
                 continue;
             }
+            if let Some(state) = match *l {
+                "Twice Corrupted" => Some("twice_corrupted"),
+                "Sanctified" => Some("sanctified"),
+                "Mirrored" => Some("mirrored"),
+                "Foreseeing" => Some("foreseeing"),
+                _ => None,
+            } {
+                it.corrupted |= state == "twice_corrupted";
+                it.states.push(state.into());
+                continue;
+            }
+            // Say what the mod headers already say; not mods.
+            if matches!(*l, "Fractured Item" | "Desecrated Item" | "Crafted Item") {
+                continue;
+            }
             if *l == "Unidentified" {
                 it.unidentified = true;
                 continue;
@@ -312,7 +329,13 @@ pub fn parse(text: &str) -> Option<Item> {
                     .next()
                     .map(str::to_ascii_lowercase);
                 let tier = RE_TIER.captures(l).and_then(|c| c[1].parse().ok());
+                // A Cultivated Vaal Unique: its swapped mod is a normal explicit on the trade site.
+                if word.as_deref() == Some("vaal") && !it.states.iter().any(|s| s == "mutated") {
+                    it.states.push("mutated".into());
+                }
                 let (affix, kind) = match word.as_deref() {
+                    // "Corruption Enhancement", "Enhancement" (instilled): enchants on the trade site.
+                    Some("corruption" | "enhancement") => (None, "enchant"),
                     Some("prefix") => (Some("prefix".into()), "explicit"),
                     Some("suffix") => (Some("suffix".into()), "explicit"),
                     Some("implicit") => (None, "implicit"),
@@ -462,6 +485,15 @@ mod tests {
         assert_eq!(it.mods[1].tier, Some(3));
         assert_eq!(it.mods[1].affix.as_deref(), Some("prefix"));
         assert_eq!(it.mods[2].affix.as_deref(), Some("suffix"));
+    }
+
+    #[test]
+    fn special_headers_and_states() {
+        let it = parse("Item Class: Body Armours\nRarity: Unique\nX\nAltar Robe\n--------\nItem Level: 80\n--------\n{ Corruption Enhancement — Armour }\n24(15-25)% increased Armour\n--------\n{ Vaal Unique Modifier — Gem, Curse }\n+3(3-5) to Level of all Curse Skills\n{ Fractured Crafted Prefix Modifier \"B\" (Tier: 1) }\n+20% to Maximum Quality — Unscalable Value\n--------\nFractured Item\n--------\nSanctified\n--------\nTwice Corrupted\n").unwrap();
+        let kinds: Vec<&str> = it.mods.iter().map(|m| m.kind.as_str()).collect();
+        assert_eq!(kinds, ["enchant", "explicit", "fractured"]);
+        assert_eq!(it.states, ["mutated", "sanctified", "twice_corrupted"]);
+        assert!(it.corrupted);
     }
 
     #[test]

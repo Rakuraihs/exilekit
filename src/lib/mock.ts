@@ -43,7 +43,7 @@ const view: EconView = {
 const settings: Settings = {
   league: 'Conquerors of Wraeclast',
   hotkeys: { price_check: 'Ctrl+E', economy: 'Ctrl+CapsLock', trade_link: 'Ctrl+Alt+E', movers: '', show_app: 'Ctrl+Shift+Space' },
-  trade_status: 'available', stat_min_pct: 90, popup_mode: 'cursor', popup_pos: null, restore_clipboard: true, advanced_copy: false,
+  trade_status: 'available', stat_min_pct: 100, popup_mode: 'cursor', popup_pos: null, restore_clipboard: true, advanced_copy: false,
   hotkeys_only_in_game: true, close_to_tray: true, watch: ['Currency/chaos'], alerts: [], saved_searches: [], currency_display: 'adaptive', ui_scale: 0, waystone_bad: ['monsters deal #% extra damage as fire'], my_items: {}, whisper_alerts: true, whisper_pos: null,
   filter_auto: false, filter_dir: '',
   filter_profiles: [{ name: 'Melee', sources: ['Sunder Titan - Maps.filter'], strict: '', skip: [], shapes: { Currency: 'Circle', Runes: 'Diamond', UniqueArmours: 'Star' }, tiers: [
@@ -70,7 +70,7 @@ const rare: PriceResult = {
       { text: '+18 to Strength', kind: 'implicit', values: [18], tier: null, affix: null },
       { text: '132% increased Physical Damage', kind: 'explicit', values: [132], tier: 2, affix: 'prefix' },
       { text: 'Adds 12 to 22 Fire Damage', kind: 'explicit', values: [12, 22], tier: 5, affix: 'prefix' },
-      { text: '+3 to Level of all Melee Skills', kind: 'explicit', values: [3], tier: 1, affix: 'suffix' },
+      { text: '+3 to Level of all Melee Skills', kind: 'fractured', values: [3], tier: 1, affix: 'suffix' },
     ],
   },
   rates, ninja: [],
@@ -82,8 +82,10 @@ const rare: PriceResult = {
       { id: 'skill.anchor_drop', text: 'Grants Skill: Level 11 Anchor Drop', kind: 'skill', value: 11, min: 11, enabled: true },
       { id: 'implicit.stat_4080418644', text: '+18 to Strength', kind: 'implicit', value: 18, min: 16, enabled: false },
       { id: 'explicit.stat_1509134228', text: '132% increased Physical Damage', kind: 'explicit', value: 132, min: 118, enabled: false },
-      { id: 'explicit.stat_709508406', text: 'Adds 12 to 22 Fire Damage', kind: 'explicit', value: 17, min: 15, enabled: true },
-      { id: 'explicit.stat_9187492', text: '+3 to Level of all Melee Skills', kind: 'explicit', value: 3, min: 2, enabled: true },
+      { id: 'explicit.stat_709508406', text: 'Adds 12 to 22 Fire Damage', kind: 'explicit', value: 17, min: 17, enabled: true,
+        kinds: [['explicit', 'explicit.stat_709508406'], ['fractured', 'fractured.stat_709508406']] },
+      { id: 'fractured.stat_9187492', text: '+3 to Level of all Melee Skills', kind: 'fractured', value: 3, min: 3, enabled: true,
+        kinds: [['explicit', 'explicit.stat_9187492'], ['fractured', 'fractured.stat_9187492'], ['desecrated', 'desecrated.stat_9187492']] },
     ],
   },
   trade: {
@@ -119,10 +121,10 @@ const sigil: PriceResult = {
   spec: {
     league: 'Conquerors of Wraeclast', status: 'available', category: 'accessory.amulet', base: 'Jade Amulet', use_base: true, name: 'Surefooted Sigil',
     rarity: 'unique', ilvl_min: 68, use_ilvl: false, gem_level: null, waystone_tier: null, pdps_min: null, use_pdps: false, edps_min: null,
-    use_edps: false, corrupted: true, unmatched: ['Skills which leap into the air grant Agility when you land'],
+    use_edps: false, corrupted: true, states: [['sanctified', true], ['mutated', true]], unmatched: ['Skills which leap into the air grant Agility when you land'],
     stats: [
       { id: 'implicit.stat_3261801346', text: '+15 to Dexterity', kind: 'implicit', value: 15, min: 13, enabled: false },
-      { id: 'explicit.stat_3299347043', text: '+64 to maximum Life', kind: 'explicit', value: 64, min: 61, enabled: true },
+      { id: 'explicit.stat_3299347043', text: '+64 to maximum Life', kind: 'explicit', value: 64, min: 64, enabled: true, kinds: [['explicit', 'explicit.stat_3299347043'], ['implicit', 'implicit.stat_3299347043'], ['fractured', 'fractured.stat_3299347043']] },
       { id: 'explicit.stat_3261801346', text: '+9 to Dexterity', kind: 'explicit', value: 9, min: 8, enabled: false },
       { id: 'explicit.stat_dodge', text: '+1.1 metres to Dodge Roll distance', kind: 'explicit', value: 1.1, min: 1.1, enabled: true },
       { id: 'explicit.stat_evasion_dodge', text: "42% increased Evasion Rating if you've Dodge Rolled Recently", kind: 'explicit', value: 42, min: 37, enabled: false },

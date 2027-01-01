@@ -5,7 +5,7 @@ export interface Props {
 }
 export interface Item {
   class: string; rarity: string; name: string; base: string; stack: number | null; ilvl: number | null; level: number | null;
-  quality: number | null; sockets?: number | null; waystone_tier: number | null; corrupted: boolean; unidentified: boolean; props: Props; mods: Mod[];
+  quality: number | null; sockets?: number | null; waystone_tier: number | null; corrupted: boolean; states?: string[]; unidentified: boolean; props: Props; mods: Mod[];
 }
 export interface Rates { exalted: number; chaos: number }
 export interface EconItem {
@@ -16,11 +16,13 @@ export interface Category { type: string; kind: 'exchange' | 'stash'; label: str
 export interface Snapshot { updatedAt: string; league: string; rates: Rates; categories: Category[] }
 export interface League { id: string; name: string; slug: string }
 export interface EconView { snapshot: Snapshot; change24: Record<string, number>; leagues: League[] }
-export interface StatFilter { id: string; text: string; kind: string; value: number | null; min: number | null; max?: number | null; enabled: boolean }
+export interface StatFilter { id: string; text: string; kind: string; value: number | null; min: number | null; max?: number | null; enabled: boolean;
+  /** Every mod type the trade site knows this stat as: [kind, stat id]. */
+  kinds?: [string, string][] }
 export interface SearchSpec {
   league: string; status: string; category: string | null; base: string | null; use_base: boolean; name: string | null;
   rarity: string | null; ilvl_min: number | null; use_ilvl: boolean; gem_level: number | null; waystone_tier: number | null;
-  pdps_min: number | null; use_pdps: boolean; edps_min: number | null; use_edps: boolean; corrupted: boolean | null;
+  pdps_min: number | null; use_pdps: boolean; edps_min: number | null; use_edps: boolean; corrupted: boolean | null; states?: [string, boolean][];
   identified?: boolean | null; sockets_min?: number | null; use_sockets?: boolean;
   stats: StatFilter[]; unmatched: string[]; sort_desc?: boolean;
 }

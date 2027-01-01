@@ -4,7 +4,7 @@
   import { forecast, type Forecast } from '../lib/forecast';
   import { ago, alt, compare, median, modKey, modsVs, num, pct, price, roll, slotName, slotOf, toDiv, unitOf } from '../lib/format';
   import { app, category, saveSettings, toggleWatch, uid, unit } from '../lib/store.svelte';
-  import type { Listing, PriceResult, SearchSpec, TradeResult } from '../lib/types';
+  import type { Listing, PriceResult, SearchSpec, StatFilter, TradeResult } from '../lib/types';
   import CurrencyPairs from './CurrencyPairs.svelte';
   import CurrencySelect from './CurrencySelect.svelte';
   import Spark from './Spark.svelte';
@@ -157,6 +157,22 @@
     }
   }
 
+  function setKind(s: StatFilter, kind: string) {
+    const k = s.kinds?.find(([name]) => name === kind);
+    if (k) [s.kind, s.id] = k;
+  }
+  /** Fractured, desecrated or crafted: the trade site's "explicit" finds these and the plain roll. */
+  const special = (s: StatFilter) => ['fractured', 'desecrated', 'crafted'].includes(s.kind) && !!s.kinds?.some(([k]) => k === 'explicit');
+  const hasSpecial = $derived(!!spec && (spec.stats.some(special) || !!spec.corrupted || !!spec.states?.some(([, on]) => on)));
+  const stateLabel: Record<string, string> = { twice_corrupted: 'Twice corrupted', sanctified: 'Sanctified', mirrored: 'Mirrored', foreseeing: 'Foreseeing', mutated: 'Cultivated Vaal' };
+  function allNormal() {
+    if (!spec) return;
+    spec.stats.filter(special).forEach((s) => setKind(s, 'explicit'));
+    spec.corrupted = null;
+    spec.states?.forEach((s) => (s[1] = false));
+    search();
+  }
+
   async function saveSearch() {
     if (!trade || !app.settings) return;
     const name = it.rarity === 'Unique' ? it.name : `${it.rarity} ${it.base}`;
@@ -172,7 +188,7 @@
     alertAdded = true;
   }
 
-  const kindLabel: Record<string, string> = { implicit: 'Implicit', rune: 'Augment', enchant: 'Enchant', crafted: 'Crafted', fractured: 'Fractured', desecrated: 'Desecrated', skill: 'Skill' };
+  const kindLabel: Record<string, string> = { explicit: 'Explicit', implicit: 'Implicit', rune: 'Augment', enchant: 'Enchant', crafted: 'Crafted', fractured: 'Fractured', desecrated: 'Desecrated', skill: 'Skill' };
 </script>
 
 <div class="pv-host">
@@ -184,7 +200,7 @@
       {#if it.base && it.base !== it.name}<div class="base rarity-{it.rarity}">{it.base}</div>{/if}
       <div class="meta muted">
         {it.class}{#if it.ilvl} · iLvl {it.ilvl}{/if}{#if it.level} · Level {it.level}{/if}{#if it.waystone_tier} · Tier {it.waystone_tier}{/if}{#if it.quality} · Q{it.quality}%{/if}
-        {#if it.corrupted}<span class="chip corrupt">Corrupted</span>{/if}
+        {#if it.corrupted}<span class="chip corrupt">Corrupted</span>{/if}{#each it.states ?? [] as s (s)}<span class="chip">{stateLabel[s] ?? s}</span>{/each}
       </div>
     </div>
     {#if hit?.item.icon}<img class="big-icon" src={hit.item.icon} alt="" />{/if}
@@ -276,17 +292,25 @@
         {#if spec.base && spec.category}
           <label class="f"><input type="checkbox" bind:checked={spec.use_base} /> <span class="grow">Only base <b>{spec.base}</b></span></label>
         {/if}
-        {#each spec.stats as s (s.id + s.text)}
-          <label class="f" class:off={!s.enabled}>
+        {#if it.corrupted}
+          <label class="f"><input type="checkbox" bind:checked={() => !!spec!.corrupted, (v) => (spec!.corrupted = v || null)} /> <span class="grow">Only <b>Corrupted</b> items</span></label>
+        {/if}
+        {#each spec.states ?? [] as s (s[0])}
+          <label class="f"><input type="checkbox" bind:checked={s[1]} /> <span class="grow">Only <b>{stateLabel[s[0]] ?? s[0]}</b> items</span></label>
+        {/each}
+        {#each spec.stats as s, i (i)}
+          <label class="f mod-f" class:off={!s.enabled}>
             <input type="checkbox" bind:checked={s.enabled} />
-            <span class="grow">{#if kindLabel[s.kind]}<span class="kind">{kindLabel[s.kind]}</span>{/if}{s.text}</span>
+            <span class="grow">{s.text}</span>
+            {#if (s.kinds?.length ?? 0) > 1}<select class="kind" value={s.kind} onchange={(e) => setKind(s, e.currentTarget.value)} aria-label="Mod type" title="Search this roll as another mod type. Explicit also finds fractured, desecrated and crafted ones.">{#each s.kinds ?? [] as [k] (k)}<option value={k}>{kindLabel[k]}</option>{/each}</select>{:else if s.kind !== 'explicit' && kindLabel[s.kind]}<span class="kind">{kindLabel[s.kind]}</span>{/if}
             {@render rollBar(rollOf.get(s.text))}
-            {#if s.min != null}<span class="muted mm">min</span><input type="number" step="any" bind:value={s.min} title={s.min == null ? '' : String(s.min)} aria-label="Minimum" /><span class="muted">{compact ? '–' : 'max'}</span><input type="number" step="any" placeholder={compact ? 'max' : '—'} bind:value={s.max} title={s.max == null ? '' : String(s.max)} aria-label="Maximum" />{/if}
+            {#if s.min != null}<span class="muted mm">min</span><input class="lo" type="number" step="any" bind:value={s.min} title={s.min == null ? '' : String(s.min)} aria-label="Minimum" /><span class="muted">{compact ? '–' : 'max'}</span><input type="number" step="any" placeholder={compact ? 'max' : '—'} bind:value={s.max} title={s.max == null ? '' : String(s.max)} aria-label="Maximum" />{/if}
           </label>
         {/each}
         {#each spec.unmatched as u (u)}<div class="f off faint" title="No trade filter matches this line">{u}</div>{/each}
       </div>
-      <div class="row"><button class="primary sm" onclick={search} disabled={searching}>{searching ? 'Searching…' : 'Search again'}</button></div>
+      <div class="row"><button class="primary sm" onclick={search} disabled={searching}>{searching ? 'Searching…' : 'Search again'}</button>
+        {#if hasSpecial}<button class="sm" onclick={allNormal} disabled={searching} title="Same rolls on any item: fractured, desecrated and crafted count as plain explicit, and it need not be corrupted, sanctified, mirrored...">Search as normal item</button>{/if}</div>
     </div>
   {/if}
 
@@ -362,7 +386,7 @@
   {#if !compact && it.mods.length}
     <div class="panel mods">
       {#each it.mods as m, i (i)}
-        <div class="mod"><span class="grow">{m.text}</span>{@render rollBar(rollOf.get(m.text))}{#if m.tier}<span class="chip" title={m.affix ?? ''}>T{m.tier}</span>{/if}{#if kindLabel[m.kind]}<span class="faint">{kindLabel[m.kind]}</span>{/if}</div>
+        <div class="mod"><span class="grow">{m.text}</span>{@render rollBar(rollOf.get(m.text))}{#if m.tier}<span class="chip" title={m.affix ?? ''}>T{m.tier}</span>{/if}{#if kindLabel[m.kind] && m.kind !== 'explicit'}<span class="faint">{kindLabel[m.kind]}</span>{/if}</div>
       {/each}
     </div>
   {/if}
@@ -398,7 +422,7 @@
   {@const vs = modsVs((l.mods ?? []).map((m) => m.text), it)}
   {#each vs.rows as r, k (k)}
     {@const kind = l.mods![k].kind}
-    <div class="drow"><span class="grow">{#if kindLabel[kind]}<span class="kind">{kindLabel[kind]}</span>{/if}{r.text}</span>
+    <div class="drow"><span class="grow">{#if kindLabel[kind] && kind !== 'explicit'}<span class="kind">{kindLabel[kind]}</span>{/if}{r.text}</span>
       {#if r.theirs}<span class="faint">yours lacks</span>{:else if r.delta != null && Math.abs(r.delta) > 1e-9}<b class={r.delta > 0 ? 'up' : 'down'}>{r.delta > 0 ? '▲ +' : '▼ '}{fmt(r.delta)}</b>{:else if r.delta != null}<span class="muted">same</span>{/if}
     </div>
   {/each}
@@ -466,6 +490,13 @@
   .compact .f .mm { display: none; }
   .compact .f { gap: 6px; }
   .kind { font-size: 10px; text-transform: uppercase; color: var(--muted); margin-right: 6px; letter-spacing: 0.05em; }
+  .mod-f .kind { font-size: 11px; margin-right: 0; flex: none; }
+  select.kind { height: 26px; width: auto; padding: 0 6px; }
+  /* The mod text has the first line to itself; type, roll and min/max sit under it. */
+  .mod-f { gap: 6px; padding: 9px 6px; border-top: 1px solid var(--line); border-radius: 0; }
+  .mod-f > .grow { flex: 1 1 calc(100% - 32px); }
+  .mod-f > .grow + :not(.mm) { margin-left: 29px; }
+  .mod-f > .mm, .compact .mod-f > .lo { margin-left: auto; }
   .trade > .row > .grow { flex: 1 1 200px; }
   .listings { margin-top: 8px; display: flex; flex-direction: column; }
   .lrow { display: flex; gap: 8px; align-items: center; padding: 5px 2px; border-top: 1px solid #241a10; font-size: 13px; border-radius: 4px; }
