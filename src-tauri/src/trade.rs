@@ -9,6 +9,17 @@ use std::time::{Duration, Instant};
 const API: &str = "https://www.pathofexile.com/api/trade2";
 pub const SITE: &str = "https://www.pathofexile.com/trade2/search/poe2";
 
+/// The mod types the popup offers for a stat, in its order.
+const MOD_KINDS: [&str; 7] = [
+    "explicit",
+    "implicit",
+    "fractured",
+    "desecrated",
+    "crafted",
+    "enchant",
+    "rune",
+];
+
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
 pub struct StatFilter {
     pub id: String,
@@ -20,6 +31,10 @@ pub struct StatFilter {
     #[serde(default)]
     pub max: Option<f64>,
     pub enabled: bool,
+    /// Every mod type the trade site knows this stat as, `(kind, stat id)`, for the popup's type picker.
+    /// "explicit" also finds fractured, desecrated and crafted copies (checked live 2027-01-01).
+    #[serde(default)]
+    pub kinds: Vec<(String, String)>,
 }
 
 /// Everything the popup can edit and send back for a re-search.
@@ -42,6 +57,9 @@ pub struct SearchSpec {
     pub edps_min: Option<f64>,
     pub use_edps: bool,
     pub corrupted: Option<bool>,
+    /// The item's other states (see `Item::states`) and whether only such items are searched.
+    #[serde(default)]
+    pub states: Vec<(String, bool)>,
     /// `Some(false)` for an unidentified unique: only other unidentified ones have its price.
     #[serde(default)]
     pub identified: Option<bool>,
@@ -363,6 +381,15 @@ impl Trade {
             gem_level: it.level.filter(|_| it.class.contains("Gem")),
             waystone_tier: it.waystone_tier,
             corrupted: it.corrupted.then_some(true),
+            // Twice corrupted is already searched as corrupted, and Foreseeing is too rare to price by.
+            states: it
+                .states
+                .iter()
+                .map(|s| {
+                    let on = !matches!(s.as_str(), "twice_corrupted" | "foreseeing");
+                    (s.clone(), on)
+                })
+                .collect(),
             sockets_min: it.sockets.filter(|&n| n > 0),
             ..Default::default()
         };
@@ -408,11 +435,19 @@ impl Trade {
                 found = stats.get(&stat_key(&m.text.replace("reduced", "increased")));
                 values.iter_mut().for_each(|v| *v = -*v);
             }
-            let entry = found.and_then(|v| {
-                let mut c: Vec<&StatEntry> = v.iter().filter(|e| e.group == group).collect();
-                c.sort_by_key(|e| e.local != prefer_local);
-                c.first().copied()
-            });
+            let pick = |group: &str| {
+                found?
+                    .iter()
+                    .filter(|e| e.group == group)
+                    .min_by_key(|e| e.local != prefer_local)
+            };
+            let mut kind = m.kind.as_str();
+            let mut entry = pick(group);
+            if entry.is_none() && matches!(kind, "fractured" | "desecrated" | "crafted") {
+                // No stat of its own on the trade site: explicit finds it too.
+                entry = pick("explicit");
+                kind = "explicit";
+            }
             let Some(e) = entry else {
                 spec.unmatched.push(m.text.clone());
                 continue;
@@ -442,19 +477,25 @@ impl Trade {
                     .iter()
                     .zip(&m.values)
                     .any(|(r, v)| r.is_none_or(|(lo, hi)| (lo < hi && *v >= lo) || *v > hi));
-            let enabled = matches!(
+            // A corrupted item's enchant can carry its price, and nobody can add it afterwards.
+            let enabled = (matches!(
                 m.kind.as_str(),
                 "explicit" | "fractured" | "desecrated" | "crafted" | "skill"
-            ) && !covered
+            ) || (m.kind == "enchant" && it.corrupted))
+                && !covered
                 && rolls;
             spec.stats.push(StatFilter {
                 id: e.id.clone(),
                 text: m.text.clone(),
-                kind: m.kind.clone(),
+                kind: kind.to_string(),
                 value,
                 min,
                 max: None,
                 enabled,
+                kinds: MOD_KINDS
+                    .iter()
+                    .filter_map(|k| Some((k.to_string(), pick(k)?.id.clone())))
+                    .collect(),
             });
         }
         Ok(spec)
@@ -487,6 +528,9 @@ impl Trade {
         }
         if let Some(c) = spec.corrupted {
             misc.insert("corrupted".into(), json!({ "option": c.to_string() }));
+        }
+        for (s, _) in spec.states.iter().filter(|(_, on)| *on) {
+            misc.insert(s.clone(), json!({ "option": "true" }));
         }
         if let Some(i) = spec.identified {
             misc.insert("identified".into(), json!({ "option": i.to_string() }));
@@ -621,8 +665,8 @@ pub fn urlencode(s: &str) -> String {
 /// Search minimum for a mod value: `pct`% of it, kept to the value's own decimals (1.1 -> 0.9, not 0).
 /// A corrupted value above its normal range searches above that range, so it finds copies like it.
 fn min_for(v: f64, pct: u32, range: Option<(f64, f64)>) -> f64 {
-    if v < 0.0 {
-        return v;
+    if v < 0.0 || pct >= 100 {
+        return v; // the roll itself: the step maths below would turn 0.3 into 0.2
     }
     let step = if v.fract() == 0.0 { 1.0 } else { 0.1 };
     let mut min = (v * pct as f64 / 100.0 / step).floor() * step;
@@ -641,6 +685,9 @@ mod tests {
         assert_eq!(min_for(64.0, 90, Some((40.0, 60.0))), 61.0); // above range: only copies above it
         assert_eq!(min_for(1.1, 90, Some((1.0, 1.0))), 1.1);
         assert_eq!(min_for(-5.0, 90, None), -5.0);
+        for v in [3.0, 0.3, 1.25, 64.0] {
+            assert_eq!(min_for(v, 100, Some((1.0, 2.0))), v); // 100% is the exact roll
+        }
     }
 
     use super::*;
@@ -679,6 +726,7 @@ mod tests {
             use_pdps: true,
             sockets_min: Some(3),
             use_sockets: true,
+            states: vec![("sanctified".into(), true), ("mirrored".into(), false)],
             stats: vec![StatFilter {
                 id: "explicit.stat_1".into(),
                 text: "x".into(),
@@ -687,6 +735,7 @@ mod tests {
                 min: Some(9.0),
                 max: Some(12.0),
                 enabled: true,
+                kinds: vec![],
             }],
             sort_desc: true,
             ..Default::default()
@@ -703,6 +752,9 @@ mod tests {
         assert_eq!(q["query"]["stats"][0]["filters"][0]["value"]["min"], 9.0);
         assert_eq!(q["query"]["stats"][0]["filters"][0]["value"]["max"], 12.0);
         assert_eq!(q["sort"]["price"], "desc");
+        let misc = &q["query"]["filters"]["misc_filters"]["filters"];
+        assert_eq!(misc["sanctified"]["option"], "true");
+        assert!(misc.get("mirrored").is_none());
         assert_eq!(
             q["query"]["filters"]["equipment_filters"]["filters"]["rune_sockets"]["min"],
             3
@@ -771,6 +823,75 @@ mod tests {
             .unwrap();
         assert!(f.enabled);
         assert_eq!(f.min, Some(20.0)); // exact level, not 90% of it
+    }
+
+    #[test]
+    fn a_mod_offers_every_type_the_trade_site_has() {
+        let t = Trade::new(reqwest::Client::new());
+        let entry = |group: &str, local: bool| StatEntry {
+            id: format!("{group}.life{}", if local { "_local" } else { "" }),
+            group: group.into(),
+            local,
+        };
+        *t.stats.lock().unwrap() = Some(HashMap::from([(
+            "# to maximum life".to_string(),
+            vec![
+                entry("pseudo", false),
+                entry("implicit", false),
+                entry("explicit", true),
+                entry("explicit", false),
+                entry("fractured", false),
+            ],
+        )]));
+        *t.bases.lock().unwrap() = Some(["Ruby Ring".to_string()].into());
+        let text = "Item Class: Rings\nRarity: Rare\nDoom Loop\nRuby Ring\n--------\nItem Level: 79\n--------\n+103 to maximum Life (fractured)\n";
+        let it = crate::item::parse(text).unwrap();
+        let rt = tokio::runtime::Builder::new_current_thread()
+            .build()
+            .unwrap();
+        let spec = rt
+            .block_on(t.spec_for(&it, "Standard", "available", 100))
+            .unwrap();
+        let f = &spec.stats[0];
+        assert_eq!(
+            (f.id.as_str(), f.min, f.max),
+            ("fractured.life", Some(103.0), None)
+        );
+        let k = |a: &str, b: &str| (a.to_string(), b.to_string());
+        assert_eq!(
+            f.kinds,
+            [
+                k("explicit", "explicit.life"),
+                k("implicit", "implicit.life"),
+                k("fractured", "fractured.life")
+            ]
+        );
+    }
+
+    #[test]
+    fn a_corrupted_items_enchant_is_ticked() {
+        let t = Trade::new(reqwest::Client::new());
+        let entry = StatEntry {
+            id: "enchant.armour".into(),
+            group: "enchant".into(),
+            local: false,
+        };
+        *t.stats.lock().unwrap() = Some(HashMap::from([(
+            "#% increased armour".to_string(),
+            vec![entry],
+        )]));
+        *t.bases.lock().unwrap() = Some(["Altar Robe".to_string()].into());
+        let rt = tokio::runtime::Builder::new_current_thread()
+            .build()
+            .unwrap();
+        for (end, ticked) in [("--------\nCorrupted\n", true), ("", false)] {
+            let text = format!("Item Class: Body Armours\nRarity: Rare\nX\nAltar Robe\n--------\nItem Level: 80\n--------\n{{ Corruption Enhancement — Armour }}\n24(15-25)% increased Armour\n{end}");
+            let it = crate::item::parse(&text).unwrap();
+            let spec = rt
+                .block_on(t.spec_for(&it, "Standard", "available", 100))
+                .unwrap();
+            assert_eq!(spec.stats[0].enabled, ticked);
+        }
     }
 
     #[test]
